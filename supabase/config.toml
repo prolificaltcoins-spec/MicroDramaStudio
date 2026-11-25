@@ -1,0 +1,7 @@
+project_id = "higgsfield-studio"
+
+[functions.provider-proxy]
+verify_jwt = false
+
+[functions.youtube-transcript]
+verify_jwt = true

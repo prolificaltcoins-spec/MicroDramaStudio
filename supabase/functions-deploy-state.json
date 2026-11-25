@@ -1,0 +1,13 @@
+{
+  "projectId": "72894472",
+  "functions": {
+    "provider-proxy": {
+      "hasChanged": false,
+      "hash": "adbb2f28672b698c449dc7bb06862852ce067a566429d235b6e887fc2f549c26"
+    },
+    "youtube-transcript": {
+      "hasChanged": false,
+      "hash": "112de67fb4935d7147db0ed03e4c030f2e6c912e3e395a86d34b5def2e1c2368"
+    }
+  }
+}
