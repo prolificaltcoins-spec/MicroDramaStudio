@@ -493,7 +493,7 @@ function normalizeStory(value: unknown, project: ProjectConfig, version: number)
   // returns a different title, the user's choice wins.
   const modelTitle = textValue(parsed.title, '').trim();
   return {
-    title: modelTitle || project.title,
+    title: project.title || modelTitle,
     hook: textValue(parsed.hook, project.hook ?? ''),
     logline: textValue(parsed.logline),
     setting: textValue(parsed.setting),
@@ -615,6 +615,15 @@ export async function aiGenerateCharacters(
         voicePrompt: textValue(ch.voicePrompt),
       }));
       if (characters.length === 0) throw new Error('The AI response contained no complete character objects. Please retry.');
+      const seenNames = new Set<string>();
+      for (const c of characters) {
+        const key = c.name.trim().toLowerCase();
+        if (seenNames.has(key)) throw new Error(`The AI reused the character name "${c.name}". Please retry.`);
+        seenNames.add(key);
+        if (!c.appearance.trim() || !c.voiceStyle.trim()) {
+          throw new Error(`Character "${c.name}" is missing appearance or voice style. Please retry so visual and voice identity stay consistent.`);
+        }
+      }
       return characters;
     },
   });
@@ -896,6 +905,34 @@ export async function aiGenerateAudioScripts(
   reference: ReferenceState | null = null,
 ): Promise<AIResult<AudioScriptItem[]>> {
   const isRecap = project.format === 'recap';
+  if (isRecap) {
+    // Recap Drama: the approved script (story.fullStory) is read EXACTLY as
+    // written. No LLM rewrite, no added dialogue. Chunk into speakable items
+    // at sentence boundaries only; concatenated text equals the approved text.
+    const approved = (story.fullStory || '').trim();
+    if (!approved) throw new Error('No approved recap script found. Approve the story first; recap audio reads it exactly as written.');
+    const sentences = approved.match(/[^.!?]+[.!?]+["']?|[^.!?]+$/g) ?? [approved];
+    const chunks: string[] = [];
+    let current = '';
+    for (const sentence of sentences) {
+      const piece = sentence.trim();
+      if (!piece) continue;
+      if (current && (current + ' ' + piece).length > 600) { chunks.push(current); current = piece; }
+      else current = current ? current + ' ' + piece : piece;
+    }
+    if (current) chunks.push(current);
+    const ts0 = Date.now();
+    return {
+      data: chunks.map((text, i) => ({
+        id: `au-recap-${ts0}-${i}`,
+        sceneLabel: `Recap · Part ${i + 1} of ${chunks.length}`,
+        text,
+        status: 'draft' as AudioScriptItem['status'],
+        episodeNumber: 1,
+      })),
+      usedAI: false,
+    };
+  }
   const system = audioSystemPrompt(project, story, characters, episodes, scenes, reference ?? null);
   const validCharIds = new Set(characters.map((c) => c.id));
   const charNameById = new Map(characters.map((c) => [c.id, c.name]));
