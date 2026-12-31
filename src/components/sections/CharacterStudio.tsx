@@ -4,7 +4,7 @@ import { StageHeader } from '../ui/StageHeader';
 import { StageTracker } from '../ui/StageTracker';
 import { EmptyState, MissingStory, NoProjectState } from './EpisodeStudio';
 import { buildCharacterImagePrompt } from '../../lib/generation';
-import { aiGenerateCharacters, aiGenerateImage, isAIAvailable } from '../../lib/aiGeneration';
+import { aiGenerateCharacters, aiGenerateImage, isAIAvailable, readableProfile } from '../../lib/aiGeneration';
 import { exportCharacterImagePrompt } from '../../lib/promptExport';
 import { PromptInspector } from '../ui/PromptInspector';
 import { useProject } from '../../lib/projectContext';
@@ -229,7 +229,7 @@ function Pair({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded-xl bg-white/[0.03] border border-white/5 p-3">
       <div className="text-[10px] font-black text-secondary uppercase tracking-wider mb-1">{label}</div>
-      <p className="text-xs text-white/80 leading-relaxed">{value}</p>
+      <p className="text-xs text-white/80 leading-relaxed whitespace-pre-wrap break-words">{readableProfile(value)}</p>
     </div>
   );
 }

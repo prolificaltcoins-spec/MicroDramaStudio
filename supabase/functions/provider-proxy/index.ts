@@ -687,6 +687,25 @@ async function callKokoro(cfg: ProviderConfig, key: string, req: ChainRequest): 
   return { ok: true, audioData: bytesToBase64(new Uint8Array(buf)), mimeType: "audio/mpeg" };
 }
 
+// Provider IDs saved by older/newer UI versions may use aliases
+// (e.g. "agnes-ai", "Agnes AI"). Normalize before lookup so a configured
+// Agnes entry is never silently dropped from the chain.
+const PROVIDER_ALIASES: Record<string, string> = {
+  "agnes-ai": "agnes", "agnesai": "agnes", "agnes ai": "agnes",
+  "google-ai-studio": "gemini", "google ai studio": "gemini", "google": "gemini",
+  "cloudflare-workers-ai": "cloudflare", "z.ai": "zai", "z-ai": "zai",
+  "google-cloud-tts": "googletts", "googletts": "googletts",
+  "amazon-polly": "polly", "aws-polly": "polly",
+};
+function normalizeProviderId(raw: string, modelId = ""): string {
+  const id = (raw ?? "").trim().toLowerCase().replace(/_/g, "-");
+  if (PROVIDER_ALIASES[id]) return PROVIDER_ALIASES[id];
+  if (ADAPTERS[id]) return id;
+  // Infer from a distinctive model ID if the stored provider_id is wrong/legacy.
+  if (modelId.toLowerCase().startsWith("agnes-")) return "agnes";
+  return id;
+}
+
 const ADAPTERS: Record<string, (cfg: ProviderConfig, key: string, req: ChainRequest) => Promise<ProviderResult>> = {
   gemini: callGemini,
   groq: callGroq,
@@ -817,6 +836,7 @@ Deno.serve(async (req: Request) => {
         .select("*")
         .eq("capability", capability)
         .eq("enabled", true)
+        .order("is_primary", { ascending: false })
         .order("priority", { ascending: true });
       if (error) {
         return jsonRes({ error: `Cannot read provider chain: ${error.message}` }, 500);
@@ -829,15 +849,27 @@ Deno.serve(async (req: Request) => {
       }));
     }
 
-    // Drop providers whose platform cannot serve the capability at all
-    candidates = candidates.filter((c) => (SUPPORTED_CAPS[c.provider_id] ?? []).includes(capability));
+    // Normalize provider IDs (aliases / legacy values) so configured entries
+    // such as Agnes are recognized. Never drop an entry silently: unsupported
+    // or unknown providers are recorded in attempts so errors name them.
+    candidates = candidates.map((c) => ({ ...c, provider_id: normalizeProviderId(c.provider_id, c.model_id) }));
+    const attempts: { providerId: string; error: string; httpStatus?: number }[] = [];
+    const runnable: EntryTarget[] = [];
+    for (const c of candidates) {
+      if (!ADAPTERS[c.provider_id]) {
+        attempts.push({ providerId: c.provider_id || "(blank)", error: `Unknown provider "${c.provider_id}" — no adapter implemented. Re-select the provider in Settings → Providers and save.` });
+      } else if (!(SUPPORTED_CAPS[c.provider_id] ?? []).includes(capability)) {
+        attempts.push({ providerId: c.provider_id, error: `${c.provider_id} does not support ${capability} generation` });
+      } else runnable.push(c);
+    }
+    candidates = runnable;
     if (candidates.length === 0) {
-      const msg = `No enabled ${capability} provider in the chain. Open Settings → Providers to add one.`;
-      if (isTest) return testFail(msg);
-      return jsonRes({ error: msg }, 400);
+      const detail = attempts.length ? ` Skipped: ${attempts.map((a) => `${a.providerId}: ${a.error}`).join(" | ")}` : "";
+      const msg = `No enabled ${capability} provider in the chain.${detail} Open Settings → Providers to add one.`;
+      if (isTest) return testFail(msg, undefined, attempts);
+      return jsonRes({ error: msg, attempts }, 400);
     }
 
-    const attempts: { providerId: string; error: string; httpStatus?: number }[] = [];
     for (const target of candidates) {
       const secretName = SECRET_NAMES[target.provider_id];
       const key = Deno.env.get(secretName) ?? "";

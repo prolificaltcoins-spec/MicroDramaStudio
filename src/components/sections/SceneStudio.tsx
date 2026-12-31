@@ -135,7 +135,7 @@ export function SceneStudio({ stages, onNavigate, onBack, onApprove, onCreatePro
         <label className="flex items-center gap-2">Scenes per episode
           <input type="number" min={1} max={30} value={project.scenesPerEpisode ?? 6} disabled={busy}
             onChange={(e) => updateProjectConfig({ scenesPerEpisode: Math.max(1, Math.min(30, Number(e.target.value) || 1)) })}
-            className="w-20 bg-white/5 border border-white/10 rounded-lg px-2 py-1.5 text-white" /></label>
+            className="w-28 min-w-[7rem] bg-white/5 border border-white/10 rounded-lg px-3 py-1.5 text-white tabular-nums" /></label>
         <span className="text-white/40">Exact count enforced with top-up on generation.</span>
       </div>
       {usedAI && !aiError && !busy && (
