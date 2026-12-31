@@ -17,6 +17,8 @@ import { AudioEpisodeRail, type EpisodeNavItem } from './audio/AudioEpisodeRail'
 import { AudioEpisodeScript } from './audio/AudioEpisodeScript';
 import { AudioVoicePanel } from './audio/AudioVoicePanel';
 import { AudioPlayerBar } from './audio/AudioPlayerBar';
+import { PacingMotionPanel } from './PacingMotionPanel';
+import { clampVoiceSpeed } from '@/lib/studioFeatures';
 import type {
   SectionId, ProductionStage, VoiceGender, VoiceAge, VoiceEmotion,
   CharacterVoiceAssignment, VoiceSettings, AudioScriptItem,
@@ -54,7 +56,7 @@ export function AudioPrompts({ stages, onNavigate, onBack, onApprove, onCreatePr
     project, story, episodes, scenes, characters,
     audioScripts, setAudioScripts, updateAudioScript,
     voiceSettings, setVoiceSettings, characterVoices, setCharacterVoices,
-    approvals, providersState, reference,
+    approvals, providersState, reference, creatorTools, setCreatorTools,
   } = useProject();
 
   const [busy, setBusy] = useState(false);
@@ -67,7 +69,9 @@ export function AudioPrompts({ stages, onNavigate, onBack, onApprove, onCreatePr
   const [exportLoading, setExportLoading] = useState<string | null>(null);
   const [exportProgress, setExportProgress] = useState<ExportProgress | null>(null);
   const [selectedNavId, setSelectedNavId] = useState<string | null>(null);
-  const [globalSpeed, setGlobalSpeed] = useState(1.0);
+  // Start from the project's saved pacing speed (falling back to narrator speed).
+  const [globalSpeed, setGlobalSpeed] = useState(() =>
+    clampVoiceSpeed(creatorTools.pacing?.voiceSpeed ?? voiceSettings.speed));
 
   const [playerItem, setPlayerItem] = useState<AudioScriptItem | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
@@ -280,6 +284,13 @@ export function AudioPrompts({ stages, onNavigate, onBack, onApprove, onCreatePr
     setGlobalSpeed(speed);
     setVoiceSettings({ speed });
     setCharacterVoices(characterVoices.map((cv) => ({ ...cv, speed })));
+    // Keep the saved pacing speed in step (pacing range is 0.75–1.5×).
+    setCreatorTools({
+      pacing: {
+        voiceSpeed: clampVoiceSpeed(speed),
+        targetDurationSeconds: creatorTools.pacing?.targetDurationSeconds ?? 90,
+      },
+    });
   };
 
   const playItem = useCallback(async (item: AudioScriptItem) => {
@@ -415,6 +426,12 @@ export function AudioPrompts({ stages, onNavigate, onBack, onApprove, onCreatePr
             <div className="flex items-center gap-1.5 text-[10px] font-bold text-success"><Check size={12} /> Every approved scene has a script ({audioScripts.length} lines across {episodeMap.size} episodes).</div>
           )}
         </div>
+
+        <PacingMotionPanel
+          episodeNumber={selectedEpNum ?? 1}
+          scriptItems={selectedItems}
+          onSpeedChange={setGlobalSpeed}
+        />
 
         {audioScripts.length === 0 ? (
           <EmptyState message={isRecap

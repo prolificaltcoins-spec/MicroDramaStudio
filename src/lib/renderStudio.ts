@@ -1,8 +1,9 @@
-import type { AudioScriptItem, CaptionPresetId, Scene } from '../types';
+import type { AudioScriptItem, CaptionPresetId, MotionStyleId, Scene } from '../types';
 import { parseDurationSeconds } from './studioFeatures';
 import { playableAudio } from './audioExport';
 
-export type MotionStyle = 'zoom' | 'pan' | 'parallax' | 'cinematic';
+/** Same motion-style ids as the shared project setting (creatorTools.motionStyle). */
+export type MotionStyle = MotionStyleId;
 export interface RenderOptions {
   episodeNumber: number;
   /** 0.75 (slower, calmer) – 1.5 (faster). Scales scene time AND voice playback rate. */
