@@ -23,7 +23,7 @@ import { computeResumeStage } from './lib/resume';
 import { signOutUser } from './lib/auth';
 import { loadProviderChains, type ProviderChains } from './lib/providers';
 import { compressStoredImage } from './lib/imageCompress';
-import { EMPTY_CREATOR_TOOLS } from './types';
+import { EMPTY_CREATOR_TOOLS, DEFAULT_PACING } from './types';
 import { setSeriesMemoryBlock } from './lib/aiGeneration';
 import { buildSeriesMemory, seriesMemoryText } from './lib/studioFeatures';
 import type { SectionId, ProjectConfig, ProductionStage, GeneratedStory, Character, Location, Scene, Episode, AnimationPrompt, AudioScriptItem, VoiceSettings, ImageSlot, CharacterVoiceAssignment, ReferenceState, CreatorToolsState, ReferenceTranscript, ReferenceAnalysis, ReferenceBlueprint, ReferenceStyle } from './types';
@@ -283,7 +283,11 @@ function App({ userEmail }: AppProps) {
     setCharacterVoices(data.characterVoices);
     setApprovals(data.approvals);
     setReferenceState(data.reference ?? null);
-    setCreatorToolsState(data.creatorTools ?? EMPTY_CREATOR_TOOLS);
+    // Normalise so projects saved before pacing/motionStyle existed get defaults.
+    setCreatorToolsState({
+      ...EMPTY_CREATOR_TOOLS, ...data.creatorTools,
+      pacing: { ...DEFAULT_PACING, ...data.creatorTools?.pacing },
+    });
     setShowComplete(false);
     // Continue = resume the exact stage where the user last stopped
     const resume = computeResumeStage(data.config.format, data.approvals, data.lastStage);

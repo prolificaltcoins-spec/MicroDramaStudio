@@ -288,13 +288,27 @@ export interface SeriesMemory {
   locations: string[]; updatedAt: string;
 }
 export interface CoverDraft { episodeNumber: number; coverText: string; caption: string; hashtags: string[]; }
+/** Camera-motion style for stills-to-video assembly/export, stored per project. */
+export type MotionStyleId = 'zoom' | 'pan' | 'parallax' | 'cinematic';
+/** Episode pacing target: global voice speed + desired episode length. */
+export interface PacingSettings {
+  voiceSpeed: number; // 0.75–1.5
+  targetDurationSeconds: number;
+}
+export const DEFAULT_PACING: PacingSettings = { voiceSpeed: 1, targetDurationSeconds: 90 };
 export interface CreatorToolsState {
   hookCandidates: HookCandidate[];
   selectedHook?: string;
   captionPreset: CaptionPresetId;
   coverDrafts: CoverDraft[];
   seriesMemory: SeriesMemory | null;
+  // Optional so projects saved before these fields existed still load;
+  // App normalises them to the defaults on open. Stored inside the existing
+  // project JSON (data.creatorTools) — no DB schema change.
+  pacing?: PacingSettings;
+  motionStyle?: MotionStyleId;
 }
 export const EMPTY_CREATOR_TOOLS: CreatorToolsState = {
   hookCandidates: [], captionPreset: 'bold-center', coverDrafts: [], seriesMemory: null,
+  pacing: { ...DEFAULT_PACING }, motionStyle: 'cinematic',
 };

@@ -11,6 +11,7 @@ import {
   buildEpisodeBundle, downloadBlob,
 } from '../../lib/studioFeatures';
 import { NoProjectState } from './EpisodeStudio';
+import { PacingMotionPanel } from './PacingMotionPanel';
 import type { SectionId, VoiceCastEntry } from '../../types';
 
 interface Props {
@@ -118,6 +119,7 @@ export function CreatorTools({ onCreateProject, goDashboard }: Props) {
     const blob = buildEpisodeBundle({
       project, episodeNumber, scenes, characters, locations, animationPrompts,
       audioScripts, imagePrompts, captionPreset: creatorTools.captionPreset, coverDraft,
+      pacing: creatorTools.pacing, motionStyle: creatorTools.motionStyle,
     });
     downloadBlob(blob, `${project.title.replace(/\W+/g, '-')}-episode-${episodeNumber}-bundle.zip`);
   };
@@ -166,6 +168,12 @@ export function CreatorTools({ onCreateProject, goDashboard }: Props) {
           <AlertCircle size={14} /> {error}
         </div>
       )}
+
+      {/* Pacing + motion style */}
+      <PacingMotionPanel
+        episodeNumber={episodeNumber}
+        scriptItems={audioScripts.filter((a) => (a.episodeNumber ?? 1) === episodeNumber)}
+      />
 
       {/* Shot list */}
       <section className={card}>
@@ -242,7 +250,7 @@ export function CreatorTools({ onCreateProject, goDashboard }: Props) {
           ))}
         </div>
         <button className={btn} onClick={exportBundle}><Package size={12} /> Download Episode {episodeNumber} bundle (.zip)</button>
-        <p className="text-[11px] text-white/40">Bundle: shot list, image/animation prompts, script, estimated-timing SRT + preset, cover/caption draft, scene images and rendered audio lines in the project. Assembly stays external; the studio does not generate video.</p>
+        <p className="text-[11px] text-white/40">Bundle: shot list, image/animation prompts, script, estimated-timing SRT + preset, render settings (motion style, voice speed, target duration), cover/caption draft, scene images and rendered audio lines in the project. Assembly stays external; the studio does not generate video.</p>
       </section>
 
       {/* Voice library + series memory */}
