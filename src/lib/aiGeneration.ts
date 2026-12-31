@@ -308,6 +308,18 @@ function animationSystemPrompt(
   ].join('\n');
 }
 
+// Normalises whatever scene label the AI returned (e.g. "SC3", "Episode 1 ·
+// Scene 3", "EP1-SC3") into the canonical "EP<n> · SC<m>" format. Unrecognised
+// or missing labels fall back to the given scene number so the item never gets
+// orphaned from its scene.
+function canonicalSceneLabel(raw: string, epNumber: number, fallbackScene: number): string {
+  const m = raw.match(/EP\s*(\d+)\D+SC\s*(\d+)/i);
+  if (m) return `EP${m[1]} · SC${m[2]}`;
+  const scOnly = raw.match(/SC\s*(\d+)/i);
+  if (scOnly) return `EP${epNumber} · SC${scOnly[1]}`;
+  return `EP${epNumber} · SC${fallbackScene}`;
+}
+
 function audioSystemPrompt(
   project: ProjectConfig, story: GeneratedStory, characters: Character[],
   episodes: Episode[], scenes: Scene[],
@@ -944,7 +956,10 @@ export async function aiGenerateAudioScripts(
     parsed.forEach((a, i) => {
       const text = textValue(a.text).trim();
       if (!text) return;
-      const sceneLabel = textValue(a.sceneLabel) || `EP${ep.number} · SC${batchScenes[0]?.sceneNumber ?? 1}`;
+      // Items arrive in chronological order, so an item the AI left unlabelled
+      // (or labelled in an unexpected format) maps to the next uncovered scene.
+      const fallbackScene = batchScenes[Math.min(items.length, batchScenes.length - 1)]?.sceneNumber ?? 1;
+      const sceneLabel = canonicalSceneLabel(textValue(a.sceneLabel), ep.number, fallbackScene);
       // Validate character attribution for dialogue format
       let characterRef: string | undefined;
       let characterName: string | undefined;

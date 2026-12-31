@@ -33,6 +33,13 @@ interface Props {
 
 const EPISODE_TITLE_PREFIX = /^Episode \d+ — /;
 
+// Exact-label match with numeric scene parsing — "EP1 · SC1" must NOT match
+// "EP1 · SC10" the way a plain startsWith() would.
+function sceneLabelMatches(label: string, epNumber: number, sceneNumber: number): boolean {
+  const m = label.match(/EP\s*(\d+)\D+SC\s*(\d+)/i);
+  return !!m && Number(m[1]) === epNumber && Number(m[2]) === sceneNumber;
+}
+
 function buildSceneMap(items: AudioScriptItem[]): Map<string, AudioScriptItem[]> {
   const map = new Map<string, AudioScriptItem[]>();
   for (const a of items) {
@@ -306,10 +313,13 @@ export function AudioPrompts({ stages, onNavigate, onBack, onApprove, onCreatePr
   const exportingFull = exportLoading === 'full';
 
   // Scene-level completion: which approved scenes have no script yet.
-  const missingScenes = scenes.filter((sc) => {
-    const label = `EP${sc.episodeNumber} · SC${sc.sceneNumber}`;
-    return !audioScripts.some((a) => a.sceneLabel.startsWith(label));
-  });
+  // Recap scripts are narrator-only ("Recap · Part N"), not scene-keyed, so a
+  // complete recap script legitimately has no per-scene labels.
+  const missingScenes = isRecap
+    ? []
+    : scenes.filter((sc) =>
+        !audioScripts.some((a) => sceneLabelMatches(a.sceneLabel, sc.episodeNumber, sc.sceneNumber))
+      );
 
   return (
     <div className="flex min-h-full flex-col animate-fade-in-up">
