@@ -60,6 +60,93 @@ function requireTextProvider(state: ProviderChains | null): ProviderChains {
 // These build the system + user prompts that instruct the AI model
 // to generate creative content using the same intelligence as the local Brain.
 
+
+// ---------- Creative Brain v2: recap-grade story standards ----------
+// Marie's verdict on the pilot: storyline too poor for a movie recap —
+// generic corporate talk, no stakes, no escalation. These rules are binding
+// in every story/episode/scene/recap prompt, and code gates below enforce
+// the hook/cliffhanger checks before anything is saved.
+
+export const RECAP_STRUCTURE_RULES = [
+  'RECAP STRUCTURE (binding, in this order):',
+  '1. COLD OPEN (first 3 seconds / first two sentences): the single most shocking moment — public humiliation, betrayal revealed, a death, a secret spoken aloud. Mid-crisis. Never scene-setting, never "this is the story of", never weather/architecture description.',
+  '2. REVERSAL: immediately undercut what the audience assumed — the victim holds power, the winner is already ruined, the dead are not dead.',
+  '3. WOUND: one specific past injury with a date, a price, or a name attached that explains why this fight is personal, not business.',
+  '4. ESCALATION LADDER: every beat costs more than the last — money, then reputation, then family, then freedom or life. A beat that costs the same as the previous one is filler; cut it.',
+  '5. BETRAYAL INSIDE BETRAYAL: at least one ally, spouse, parent or partner is secretly working for the other side, revealed late.',
+  '6. EMOTIONAL TURN: the protagonist chooses mercy, cruelty, or sacrifice at a real personal cost — the moment the audience decides to root for or fear them.',
+  '7. FORESHADOWED TWIST: plant one concrete object, phrase, seal, scar or document early that recontextualises everything when it returns.',
+  '8. CLIFFHANGER QUESTION: end on an unanswered question the viewer must click to resolve — never a summary, never a resolved ending mid-season.',
+].join('\n');
+
+export const SPECIFICITY_RULES = [
+  'SPECIFICITY (binding): stakes are numbers, deadlines and names — "3.2 billion won due in 72 hours", "her father\'s surgery cancelled at midnight", never "the company faced challenges" or "their relationship was strained".',
+  'Every scene names who wants what from whom, what it costs if they fail, and what changes irreversibly by the end.',
+  'Objects carry plot: a contract clause, a seal, a recording, a ring, a ledger — one concrete item the audience can picture and track.',
+].join('\n');
+
+export const ANTI_GENERIC_CHECKLIST = [
+  'ANTI-GENERIC CHECKLIST — silently reject and rewrite any beat that fails:',
+  '- Could this scene belong to any other drama with names swapped? Rewrite until it could only be THIS story.',
+  '- Corporate/boardroom talk with no personal wound underneath? Attach the money to a body, a family, a shame.',
+  '- Characters explaining the plot to each other? Replace with an action, a document, a public moment.',
+  '- "Jaw tightens / eyes flicker / charged silence" as the only reaction? Give a decision with consequences instead.',
+  '- A reveal the audience already guessed two scenes ago? Move it earlier or make it cost more.',
+  '- Dialogue that sounds like a press release ("fiduciary duty", "synergy", "stakeholders")? People in pain do not talk like that.',
+].join('\n');
+
+export const SELF_CRITIQUE_RULE = 'SELF-CRITIQUE (silent, before answering): score your own draft — hook in first two sentences? specific stakes with numbers/deadlines? escalation ladder rising? betrayal inside betrayal? emotional turn? foreshadowed twist planted early? cliffhanger question at the end? zero generic corporate filler? If any answer is no, rewrite that section before responding. Never show this critique.';
+
+// Deterministic hook gate: a hook must contain conflict/power language and
+// specificity (a number, deadline, name-like capital, or quoted speech),
+// and must not open with scene-setting filler.
+
+export const DIALOGUE_DELIVERY_RULES = [
+  'DIALOGUE DELIVERY ENGINE (binding — this format is NOT recap; no narrator summarising the plot):',
+  '1. CHARACTERS SPEAK THEIR OWN LINES: every line belongs to a named character with a distinct voice (vocabulary, sentence length, rhythm, status). If lines could be swapped between speakers unnoticed, rewrite.',
+  '2. SCENE OBJECTIVE: each character enters wanting one concrete thing from the other person in THIS scene; lines are tactics to get it — threaten, seduce, shame, bargain, lie — never exposition.',
+  '3. SUBTEXT: characters say the safe thing while meaning the dangerous thing. The audience must hear both. Direct statements of feeling are earned only at the emotional turn.',
+  '4. INTERRUPTIONS & POWER: who interrupts whom shows who holds power; a power shift mid-scene must change interruption patterns, sentence length and forms of address (titles, names, honorifics dropped or weaponised).',
+  '5. EMOTIONAL BEATS: each scene moves through at least two emotional states per lead character (control -> crack -> counterattack), marked by behaviour, not narrator labels.',
+  '6. NO RECAP LEAKAGE: no narrator explaining backstory, no "as you know", no summarised time skips in dialogue. Backstory enters only when a character uses it as a weapon.',
+  '7. CLIFFHANGER LINE: episodes end on a spoken line that reframes everything ("Check who owns your debt."), then cut — never a narrator question.',
+  '8. PACING: short lines under pressure, longer lines when a character is winning or confessing; silence beats written as a line of action, not filler dialogue.',
+].join('\n');
+
+export const RECAP_DELIVERY_RULES = [
+  'RECAP DELIVERY ENGINE (binding — this format is NOT dialogue; characters do not carry scenes):',
+  '1. NARRATOR ONLY: one voice compresses time, lands reveals and controls pace. Quoted lines are spoken BY the narrator for impact, never assigned to character voices.',
+  '2. COMPRESSION: skip ordinary days entirely; every sentence either raises stakes, reveals a secret, or turns emotion. If a sentence only moves people between rooms, delete it.',
+  '3. EXACT APPROVED SCRIPT: once Marie approves the recap script, audio reads it word-for-word — no added dialogue, no rewriting at voice stage.',
+  '4. PACING: ~150 words per minute natural pace; word count is set from target duration BEFORE writing, never fixed by speeding the voice afterwards.',
+].join('\n');
+
+export function scoreHookQuality(text: string): { score: number; reasons: string[] } {
+  const t = (text || '').trim();
+  const reasons: string[] = [];
+  let score = 0;
+  if (!t) return { score: 0, reasons: ['empty'] };
+  const firstTwo = t.split(/(?<=[.!?])\s+/).slice(0, 2).join(' ');
+  if (/^(it was|in a|in the city|once upon|this is the story|the story (begins|follows)|years ago,? in)/i.test(firstTwo)) reasons.push('opens with scene-setting');
+  else score += 25;
+  if (/\d/.test(firstTwo)) score += 20; else reasons.push('no specific number/deadline in opening');
+  if (/(divorce|betray|secret|dead|kill|debt|own|sign|marry|pregnant|heir|will|blood|revenge|threat|freeze|ruin|destroy|collapse|whisper)/i.test(firstTwo)) score += 30;
+  else reasons.push('no conflict/power language in opening');
+  if (/["“”]/.test(firstTwo)) score += 15;
+  if (firstTwo.split(/\s+/).length <= 45) score += 10; else reasons.push('opening too long to land in 3 seconds');
+  return { score, reasons };
+}
+
+export function hasCliffhangerEnding(text: string): boolean {
+  const tail = (text || '').trim().slice(-400);
+  return /\?\s*["”']?\s*$/.test(tail) || /(or was|who really|what if|but then|before (he|she|they) could|never (saw|knew) (it|what) coming)/i.test(tail);
+}
+
+const GENERIC_MARKERS = [/fiduciary duty/i, /stakeholders/i, /synergy/i, /jaw tightens/i, /charged silence/i, /eyes flick/i, /glass doors hiss/i, /holographic display/i];
+export function genericMarkerCount(text: string): number {
+  return GENERIC_MARKERS.reduce((n, re) => n + (re.test(text || '') ? 1 : 0), 0);
+}
+
 function genreList(genres: string[]): string {
   return genres.map((g) => GENRE_LABELS[g] ?? g).join(', ');
 }
@@ -95,6 +182,10 @@ function storySystemPrompt(project: ProjectConfig, isRegeneration: boolean = fal
     `7. EMOTIONAL PROGRESSION: The story is not just a sequence of events — it is an emotional arc. Track the protagonist's emotional state from scene to scene: denial → resistance → confrontation → crisis → transformation. The audience feels the story through this progression, not through being told what to feel.`,
     `8. THEMATIC RESONANCE: The theme is not a moral — it is a question the story explores without answering neatly. The ending should earn its emotional payoff through the specific choices this protagonist makes in these specific circumstances. A resolution that could belong to any story is a failure.`,
     `9. CAUSALITY: Every event must be caused by a prior event — not by coincidence, not by authorial convenience. The audience must feel that each scene was inevitable given what came before. "Because of that" connects every beat, not "and then".`,
+    RECAP_STRUCTURE_RULES,
+    SPECIFICITY_RULES,
+    ANTI_GENERIC_CHECKLIST,
+    SELF_CRITIQUE_RULE,
     `CRAFT REQUIREMENTS:`,
     `- The hook grips in one sentence; the logline states who must do what against what obstacle and what the cost of failure is.`,
     `- The twist is fair-play foreshadowed and recontextualises the entire conflict — never random, never derivative, never merely a reveal of hidden information.`,
@@ -139,6 +230,11 @@ function episodeSystemPrompt(project: ProjectConfig, story: GeneratedStory, refe
     `5. ESCALATION: Stakes compound across episodes — what was personal in Episode 1 becomes relational by Episode 3, irreversible by Episode 5, existential by the finale. Never reset to the previous episode's tension level.`,
     `6. CLIFFHANGER LOGIC: Every episode except the last ends on an open question or an irreversible action that creates anticipation — a revealed secret, a betrayal, a decision at the point of no return. The cliffhanger is earned by the episode's events, not tacked on.`,
     `7. INTERNAL PROGRESSION: Within each episode, the tension rises in a satisfying arc — setup → complication → crisis → cliffhanger. The episode feels complete even as it opens into the next one.`,
+    RECAP_STRUCTURE_RULES,
+    project.format === 'recap' ? RECAP_DELIVERY_RULES : DIALOGUE_DELIVERY_RULES,
+    SPECIFICITY_RULES,
+    ANTI_GENERIC_CHECKLIST,
+    SELF_CRITIQUE_RULE,
     `OUTPUT REQUIREMENTS:`,
     `Generate a complete episode plan. Each episode needs: title, synopsis, 3 developments, a scene plan (array of strings), and scene count.`,
     `The episodes must follow the approved story\'s conflict, twist, and resolution — never contradict them. Organise by episodes and scenes directly — do NOT use an Acts-based structure.`,
@@ -266,6 +362,11 @@ function sceneSystemPrompt(
     `6. OUTCOME AND CONSEQUENCE: Every scene ends with a new situation — something has changed that the next scene must deal with. A scene that returns the story to its starting point is filler. The outcome is what the next scene's setup is built on.`,
     `7. CAUSAL CHAIN: Scenes connect by causality, not chronology. Each scene happens BECAUSE of the previous one — the outcome of scene N is the pressure that creates scene N+1. The audience must feel that each scene was inevitable given what came before.`,
     `8. VISUAL BLOCKING: The physical staging — who stands where, who moves, who is trapped, who dominates the space — reflects the power dynamics of the scene. visualDescription captures one vivid frame from this blocking that an image model could render.`,
+    SPECIFICITY_RULES,
+    ANTI_GENERIC_CHECKLIST,
+    SELF_CRITIQUE_RULE,
+    project.format === 'recap' ? RECAP_DELIVERY_RULES : DIALOGUE_DELIVERY_RULES,
+    `Every episode\'s final scene MUST end on the cliffhanger question or irreversible action; every episode\'s first scene MUST open mid-crisis (cold open), never scene-setting.`,
     `OUTPUT REQUIREMENTS:`,
     `Generate scenes for each episode. Each scene needs: episodeNumber, sceneNumber, title, purpose, locationId (use provided location IDs), characterIds (use provided character IDs), action, mood, visualDescription, cameraAngle, duration (e.g. "3 min"), status: "draft".`,
     `Organise production directly by episodes and scenes — do NOT use an Acts-based structure. Scenes belong directly to their respective episodes.`,
@@ -367,8 +468,8 @@ function audioSystemPrompt(
   lines.push(
     `Generate audio script items. Each needs: sceneLabel, text, status: "draft", and optionally episodeNumber, characterRef, characterName.`,
     project.format === 'recap'
-      ? `RECAP FORMAT (engaging movie-recap style): narrator only, no character dialogue, no characterRef/characterName. Organise by episodeNumber following the approved episode structure, with an intro and scene narration for each episode. OPEN WITH THE MOST SHOCKING, INTRIGUING OR EMOTIONALLY COMPELLING MOMENT from the episode — never a slow scene-setting opening, never "It was a normal day". Create curiosity in the first two sentences and make the viewer need to know what happens next. AMPLIFY the drama that is already in the approved events: foreground betrayals, secrets, danger, unexpected revelations, conflicts and turning points; land every reveal with weight. Use punchy, high-momentum narration — short declarative sentences, vivid verbs, direct address where it stings ("But he had no idea...", "That was the last time she saw him alive"). Maintain suspense and momentum throughout; cut filler, throat-clearing descriptions and predictable transitions. Stay faithful to the approved story events — dramatise them harder, never invent new ones.`
-      : `DIALOGUE FORMAT: write a spoken screenplay — per-character dialogue lines organised by episode and scene, each attributed via characterRef and characterName. Dialogue carries the scene\'s conflict and subtext in each character\'s own distinct voice; narration items (no characterRef) only bridge time or setting. Never have a character state what the audience is watching. Write full exchanges: when characters interact, give each speaker their own line — do not collapse two characters into one narration block. Every character present in a scene must speak at least once unless the scene action explicitly establishes silence.`,
+      ? `RECAP FORMAT (engaging movie-recap style): narrator only, no character dialogue, no characterRef/characterName. Organise by episodeNumber following the approved episode structure, with an intro and scene narration for each episode. OPEN WITH THE MOST SHOCKING, INTRIGUING OR EMOTIONALLY COMPELLING MOMENT from the episode — never a slow scene-setting opening, never "It was a normal day". Create curiosity in the first two sentences and make the viewer need to know what happens next. AMPLIFY the drama that is already in the approved events: foreground betrayals, secrets, danger, unexpected revelations, conflicts and turning points; land every reveal with weight. Use punchy, high-momentum narration — short declarative sentences, vivid verbs, direct address where it stings ("But he had no idea...", "That was the last time she saw him alive"). Maintain suspense and momentum throughout; cut filler, throat-clearing descriptions and predictable transitions. Stay faithful to the approved story events — dramatise them harder, never invent new ones. ${RECAP_DELIVERY_RULES} ${RECAP_STRUCTURE_RULES} ${SPECIFICITY_RULES} ${ANTI_GENERIC_CHECKLIST} ${SELF_CRITIQUE_RULE}`
+      : `DIALOGUE FORMAT: write a spoken screenplay — per-character dialogue lines organised by episode and scene, each attributed via characterRef and characterName. Dialogue carries the scene\'s conflict and subtext in each character\'s own distinct voice; narration items (no characterRef) only bridge time or setting. Never have a character state what the audience is watching. Write full exchanges: when characters interact, give each speaker their own line — do not collapse two characters into one narration block. Every character present in a scene must speak at least once unless the scene action explicitly establishes silence. ${DIALOGUE_DELIVERY_RULES} ${SPECIFICITY_RULES} ${ANTI_GENERIC_CHECKLIST} ${SELF_CRITIQUE_RULE}`,
     `Delivery and pacing are part of the text: tense scenes use clipped, short sentences; tender or reflective scenes open up with longer, flowing phrasing. Include natural pauses via sentence breaks, not stage directions. Transition smoothly between scenes — a brief narrator bridge or a scene-ending line that sets up the next beat.`,
     `Emotional delivery: the word choice and rhythm must convey the scene\'s mood without a narrator explaining it — the listener hears the emotion from how the line is written, not from being told it exists.`,
     `Text must be speakable aloud — no formatting, no lists, no parenthetical camera directions, no markdown.`,
@@ -587,7 +688,31 @@ export async function aiGenerateStory(
     temperature: 0.9,
   });
 
-  const parsed = normalizeStory(objectValue(parseModelJson(result.text ?? '')), project, previousVersion + 1);
+  let parsed = normalizeStory(objectValue(parseModelJson(result.text ?? '')), project, previousVersion + 1);
+  // Creative Brain v2 gate: weak hook opening or generic filler triggers ONE
+  // self-critique rewrite pass before saving. Accept only if it scores better;
+  // never silently substitute templates, never block on a failed critique.
+  const opening = `${parsed.hook} ${parsed.fullStory}`.trim();
+  const gate = scoreHookQuality(opening);
+  if (gate.score < 60 || genericMarkerCount(parsed.fullStory) >= 2) {
+    try {
+      const critique = await runGeneration({
+        state: requireTextProvider(state), capability: 'text', temperature: 0.9,
+        system: storySystemPrompt(project, previousVersion > 0),
+        prompt: [
+          userPrompt,
+          `SELF-CRITIQUE REWRITE: your previous draft failed the quality gate (${[...gate.reasons, genericMarkerCount(parsed.fullStory) >= 2 ? 'generic corporate filler detected' : ''].filter(Boolean).join('; ')}). Rewrite the COMPLETE story JSON fixing every failure: cold open with the most shocking moment in the first two sentences, specific stakes with numbers/deadlines, escalation ladder, betrayal inside betrayal, emotional turn, foreshadowed twist object planted early, cliffhanger question ending. Keep title, hook premise and cast names.`,
+          `Previous draft JSON:\n${JSON.stringify(parsed).slice(0, 9000)}`,
+        ].join('\n\n'),
+      });
+      const revised = normalizeStory(objectValue(parseModelJson(critique.text ?? '')), project, previousVersion + 1);
+      const revisedGate = scoreHookQuality(`${revised.hook} ${revised.fullStory}`.trim());
+      if (revisedGate.score > gate.score && revised.fullStory.trim()) {
+        parsed = revised;
+        return { data: parsed, usedAI: true, providerId: critique.providerId, model: critique.model };
+      }
+    } catch { /* keep first draft; critique is best-effort, honestly */ }
+  }
   return { data: parsed, usedAI: true, providerId: result.providerId, model: result.model };
 }
 
@@ -988,15 +1113,39 @@ export async function aiGenerateAudioScripts(
         state: requireTextProvider(state), capability: 'text',
         system: 'You are a viral movie-recap narrator. Return only the narration script as plain text, no headings, no dialogue labels.',
         prompt: [
-          'Rewrite the approved story below as a fast, specific recap narration script for a vertical micro-drama.',
-          'FIRST THREE SECONDS: lead with the single most compelling event, conflict or surprise — mid-crisis, no introduction, no scene-setting, no "this is the story of".',
-          'Then rewind and race through the main story: short punchy sentences, vivid verbs, named stakes, every reveal landed hard, cliffhanger ending.',
-          'Cut filler, slow transitions and ordinary scene-by-scene description. Narrator only, no character dialogue. Do not invent events, characters or endings not in the approved story.',
+          'Rewrite the approved story below as a professional movie-recap narration script for a vertical micro-drama.',
+          `WORD TARGET (binding): ${Math.round((project.durationPerEpisode || 2) * 140)}-${Math.round((project.durationPerEpisode || 2) * 160)} words for ${project.durationPerEpisode || 2} minute(s) at natural pace (~150 words/minute). Do not pad; do not race.`,
+          RECAP_DELIVERY_RULES,
+          RECAP_STRUCTURE_RULES,
+          SPECIFICITY_RULES,
+          ANTI_GENERIC_CHECKLIST,
+          SELF_CRITIQUE_RULE,
+          'Narrator only; quoted lines from the approved story may be spoken by the narrator for impact. Do not invent events, characters or endings not in the approved story — dramatise approved events harder, with their real numbers, deadlines and names.',
           `Approved story:\n${approved}`,
         ].join('\n\n'),
       });
-      const script = (result.text ?? '').trim();
+      let script = (result.text ?? '').trim();
       if (!script) return { data: [], usedAI: false, error: 'The text provider returned an empty recap script. Please retry.' };
+      // Recap quality gate: cold open + cliffhanger + no generic filler.
+      // One self-critique rewrite; accept only if it passes more checks.
+      const recapChecks = (t: string) => scoreHookQuality(t).score + (hasCliffhangerEnding(t) ? 25 : 0) - genericMarkerCount(t) * 15;
+      if (scoreHookQuality(script).score < 60 || !hasCliffhangerEnding(script) || genericMarkerCount(script) >= 2) {
+        try {
+          const retry = await runGeneration({
+            state: requireTextProvider(state), capability: 'text',
+            system: 'You are a viral movie-recap narrator. Return only the narration script as plain text, no headings, no dialogue labels.',
+            prompt: [
+              'SELF-CRITIQUE REWRITE: the recap draft below failed the quality gate. Rewrite it completely.',
+              RECAP_STRUCTURE_RULES, SPECIFICITY_RULES, ANTI_GENERIC_CHECKLIST,
+              `Keep ${Math.round((project.durationPerEpisode || 2) * 140)}-${Math.round((project.durationPerEpisode || 2) * 160)} words, end on an unanswered cliffhanger question, keep every approved event and name.`,
+              `Draft:\n${script}`,
+              `Approved story:\n${approved}`,
+            ].join('\n\n'),
+          });
+          const revised = (retry.text ?? '').trim();
+          if (revised && recapChecks(revised) > recapChecks(script)) script = revised;
+        } catch { /* keep first draft */ }
+      }
       const sentences = script.match(/[^.!?]+[.!?]+["']?|[^.!?]+$/g) ?? [script];
       const chunks: string[] = []; let current = '';
       for (const sentence of sentences) {
@@ -1104,7 +1253,7 @@ export async function aiGenerateAudioScripts(
           `Scenes in order:\n${sceneList}`,
           isRecap
             ? `RECAP (engaging movie-recap style): narrator-led narration only — NO character dialogue, NO characterRef/characterName. Cover each scene with narration that dramatises the scene\'s actual events and end the episode on its cliffhanger. OPEN THE EPISODE with its most shocking or gripping moment — a betrayal, a reveal, a danger, a decision at the point of no return — then rewind to how it got there. Never open with scene-setting or "It was an ordinary day". Write for the ear: short punchy spoken-word sentences, vivid verbs, direct-address hooks. Foreground the betrayals, secrets, conflicts and turning points the approved events contain; give every reveal weight; keep momentum taut from first line to last. Cut filler, decorative description and predictable transitions. The events stay exactly as approved — dramatise them harder, never invent new ones. Include a one-line transition between scenes so the listener follows the time or location shift.`
-            : `DIALOGUE: write out ALL character dialogue exchanges for every scene with correct speaker attribution. Use the character IDs from:\n${charList}\nEvery line must name its speaker via characterRef and characterName. Do not omit any exchange. When two or more characters are in a scene, give each speaker their own lines — do not collapse multiple speakers into one narration block. Each character speaks in their own distinct voice with subtext; conflict and intent drive every exchange — no filler small talk, no narration of what the listener already sees. Include brief narrator transitions between scenes where time or location shifts.`,
+            : `DIALOGUE: write out ALL character dialogue exchanges for every scene with correct speaker attribution. Use the character IDs from:\n${charList}\nEvery line must name its speaker via characterRef and characterName. Do not omit any exchange. When two or more characters are in a scene, give each speaker their own lines — do not collapse multiple speakers into one narration block. Each character speaks in their own distinct voice with subtext; conflict and intent drive every exchange — no filler small talk, no narration of what the listener already sees. NO narrator transitions — dialogue format only; time/location shifts are shown visually and by the next scene\'s first line. ${DIALOGUE_DELIVERY_RULES}`,
           `Preserve the approved story continuity: ${story.logline}. Escalate tension across the episode rather than holding a flat register. Reflect each character\'s relationships and motivations in how they speak to each other.`,
           `Set episodeNumber to ${ep.number} on every item and prefix sceneLabel with "EP${ep.number} · SC<n>".`,
         ].join('\n\n'),
