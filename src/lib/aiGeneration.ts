@@ -29,6 +29,14 @@ function subgenreNames(project: ProjectConfig): string {
 
 export type AICapability = 'text' | 'image' | 'audio';
 
+// Series memory auto-injection: App sets this from creatorTools.seriesMemory;
+// every JSON generation system prompt gets it appended (binding continuity).
+let seriesMemoryBlock = '';
+export function setSeriesMemoryBlock(text: string) { seriesMemoryBlock = text.trim(); }
+export function withSeriesMemory(system: string): string {
+  return seriesMemoryBlock ? `${system}\n\n${seriesMemoryBlock}\nNever contradict series memory: names, relationships, timeline and locations above are binding.` : system;
+}
+
 export interface AIResult<T> {
   data: T;
   usedAI: boolean;
@@ -449,7 +457,7 @@ async function runJsonGeneration<T>(args: {
   validate: (value: unknown) => T;
   temperature?: number;
 }): Promise<{ data: T; providerId?: string; model?: string }> {
-  const result = await runGeneration({ state: args.state, capability: 'text', prompt: args.prompt, system: args.system, temperature: args.temperature });
+  const result = await runGeneration({ state: args.state, capability: 'text', prompt: args.prompt, system: withSeriesMemory(args.system), temperature: args.temperature });
   try {
     return { data: args.validate(parseModelJson(result.text ?? '')), providerId: result.providerId, model: result.model };
   } catch (firstError) {
@@ -484,6 +492,21 @@ function topLevelArray(value: unknown, label: string): Record<string, unknown>[]
   return arr.map(objectValue);
 }
 
+export function readableProfile(value: unknown): string {
+  if (typeof value === 'string') {
+    const t = value.trim();
+    if (t.startsWith('{')) { try { return readableProfile(JSON.parse(t)); } catch { return value; } }
+    return value;
+  }
+  if (value && typeof value === 'object' && !Array.isArray(value)) {
+    return Object.entries(value as Record<string, unknown>)
+      .filter(([, v]) => v !== null && v !== undefined && String(v).trim())
+      .map(([k, v]) => `${k.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase())}: ${Array.isArray(v) ? v.join(', ') : readableProfile(v)}`)
+      .join('\n');
+  }
+  return value == null ? '' : String(value);
+}
+
 function textValue(value: unknown, fallback = ''): string {
   if (typeof value === 'string') return value;
   if (value === null || value === undefined) return fallback;
@@ -509,8 +532,8 @@ function normalizeStory(value: unknown, project: ProjectConfig, version: number)
     hook: textValue(parsed.hook, project.hook ?? ''),
     logline: textValue(parsed.logline),
     setting: textValue(parsed.setting),
-    protagonist: textValue(parsed.protagonist),
-    antagonist: textValue(parsed.antagonist),
+    protagonist: readableProfile(parsed.protagonist),
+    antagonist: readableProfile(parsed.antagonist),
     actOne: textValue(parsed.actOne),
     actTwo: textValue(parsed.actTwo),
     actThree: textValue(parsed.actThree),
@@ -761,7 +784,30 @@ export async function aiGenerateScenes(
         label: ep ? `scene list for Episode ${ep.number}` : 'scene list for the movie',
         validate: validateBatch,
       });
-      allScenes.push(...batch.data);
+      // Scene shortfall repair: top up missing scenes for this episode.
+      const target = ep ? (project.scenesPerEpisode ?? ep.sceneCount ?? 0) : 0;
+      let epScenes = batch.data.filter((sc) => !ep || sc.episodeNumber === ep.number);
+      if (ep && target > 0 && epScenes.length < target) {
+        const missing = target - epScenes.length;
+        const top = await runJsonGeneration<Scene[]>({
+          state: requireTextProvider(state),
+          prompt: [
+            `Generate EXACTLY ${missing} additional scene(s) for Episode ${ep.number} ("${ep.title}") to complete the episode.`,
+            `Existing scenes (do not repeat): ${epScenes.map((x) => `SC${x.sceneNumber} ${x.title}: ${x.action}`).join(' | ')}`,
+            `New scenes must continue causally and end on the episode cliffhanger. Set episodeNumber to ${ep.number}, sceneNumber ${epScenes.length + 1}..${target}.`,
+            `Available characters:\n${charList}`,
+            `Available locations:\n${locList}`,
+            `Use the actual IDs provided above for locationId and characterIds.`,
+          ].join('\n\n'),
+          system,
+          label: `scene top-up for Episode ${ep.number}`,
+          validate: validateBatch,
+        });
+        epScenes = [...epScenes, ...top.data.slice(0, missing)];
+        if (epScenes.length < target) throw new Error(`Episode ${ep.number}: AI returned ${epScenes.length} of ${target} scenes even after top-up. Please retry.`);
+      }
+      if (ep && target > 0) epScenes = epScenes.slice(0, target).map((sc, i) => ({ ...sc, episodeNumber: ep.number, sceneNumber: i + 1 }));
+      allScenes.push(...(ep ? epScenes : batch.data));
       providerId = batch.providerId ?? providerId;
       model = batch.model ?? model;
     }
@@ -1094,6 +1140,7 @@ export interface ImageGenResult {
   providerId?: string;
   model?: string;
   error?: string;
+  warning?: string;
 }
 
 // ---------- Visual continuity ----------
@@ -1160,7 +1207,7 @@ export async function aiGenerateImage(
       images: referenceImages.length ? referenceImages : undefined,
     });
     if (result.imageData) {
-      return { imageData: result.imageData, mimeType: result.mimeType ?? 'image/png', providerId: result.providerId, model: result.model };
+      return { imageData: result.imageData, mimeType: result.mimeType ?? 'image/png', providerId: result.providerId, model: result.model, warning: result.warnings?.join(' | ') };
     }
     return { imageData: '', mimeType: '', error: result.text ? 'Model returned text instead of an image' : 'No image data returned' };
   } catch (e) {

@@ -95,7 +95,7 @@ export function LocationStudio({ stages, onNavigate, onBack, onApprove, onCreate
       try {
         const result = await aiGenerateImage(prompt, project.aspectRatio, providersState, references);
         if (result && result.imageData) {
-          attachImage('location', id, { prompt, queuedAt: new Date().toISOString(), imageData: result.imageData, imageMimeType: result.mimeType, providerId: result.providerId, model: result.model });
+          attachImage('location', id, { prompt, queuedAt: new Date().toISOString(), imageData: result.imageData, imageMimeType: result.mimeType, providerId: result.providerId, model: result.model, warning: result.warning });
         } else if (result?.error) {
           attachImage('location', id, { prompt, queuedAt: new Date().toISOString(), error: result.error });
         }
@@ -110,7 +110,7 @@ export function LocationStudio({ stages, onNavigate, onBack, onApprove, onCreate
   };
 
   return (
-    <div className="p-6 md:p-8 animate-fade-in-up">
+    <div className="relative p-6 md:p-8 animate-fade-in-up">
       <StageTracker stages={stages} currentStage="locations" onNavigate={onNavigate} />
       <div className="mt-6">
         <StageHeader

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Sparkles, Pencil, Check, RefreshCw, Save, AlertCircle } from 'lucide-react';
 import { StageHeader } from '../ui/StageHeader';
 import { StageTracker } from '../ui/StageTracker';
-import { aiGenerateStory } from '../../lib/aiGeneration';
+import { aiGenerateStory, readableProfile } from '../../lib/aiGeneration';
 import { useProject } from '../../lib/projectContext';
 import { GENRE_LABELS } from '../../lib/genres';
 import { NoProjectState } from './EpisodeStudio';
@@ -62,8 +62,8 @@ export function StoryStudio({ stages, onNavigate, onBack, onApprove, onCreatePro
         hook: String(parsed.hook ?? story.hook),
         logline: String(parsed.logline ?? story.logline),
         setting: String(parsed.setting ?? story.setting),
-        protagonist: String(parsed.protagonist ?? story.protagonist),
-        antagonist: String(parsed.antagonist ?? story.antagonist),
+        protagonist: readableProfile(parsed.protagonist ?? story.protagonist),
+        antagonist: readableProfile(parsed.antagonist ?? story.antagonist),
         conflict: String(parsed.conflict ?? story.conflict),
         actOne: String(parsed.actOne ?? story.actOne),
         actTwo: String(parsed.actTwo ?? story.actTwo),
@@ -205,7 +205,7 @@ function StoryCard({ label, text, accent }: { label: string; text: string; accen
   return (
     <div className={`rounded-2xl border p-5 ${accent ? 'bg-primary/5 border-primary/20' : 'bg-app-card border-white/5'}`}>
       <div className="text-xs font-bold uppercase tracking-wider mb-2 text-primary">{label}</div>
-      <p className="text-sm text-white/90 leading-relaxed">{text}</p>
+      <p className="text-sm text-white/90 leading-relaxed whitespace-pre-wrap">{readableProfile(text)}</p>
     </div>
   );
 }

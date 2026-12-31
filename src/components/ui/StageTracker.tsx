@@ -9,7 +9,7 @@ interface StageTrackerProps {
 
 export function StageTracker({ stages, currentStage, onNavigate }: StageTrackerProps) {
   return (
-    <div className="flex items-center gap-1 md:gap-2 overflow-x-auto no-scrollbar py-1">
+    <div className="relative z-0 flex flex-wrap items-center gap-y-2 gap-x-1 md:gap-x-2 py-1">
       {stages.map((stage, idx) => {
         const isCurrent = stage.id === currentStage;
         const isCompleted = stage.status === 'completed';

@@ -117,6 +117,7 @@ export interface ImageSlot {
   providerId?: string;
   model?: string;
   error?: string;
+  warning?: string;
 }
 
 export interface Character {

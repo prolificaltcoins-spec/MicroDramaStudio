@@ -20,7 +20,7 @@ interface Props {
 }
 
 export function SceneStudio({ stages, onNavigate, onBack, onApprove, onCreateProject, goDashboard }: Props) {
-  const { project, story, characters, locations, scenes, episodes, setScenes, approvals, attachImage, providersState, reference, imagePrompts } = useProject();
+  const { project, story, characters, locations, scenes, episodes, setScenes, approvals, attachImage, providersState, reference, imagePrompts, updateProjectConfig } = useProject();
   const [openId, setOpenId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
@@ -96,7 +96,7 @@ export function SceneStudio({ stages, onNavigate, onBack, onApprove, onCreatePro
       try {
         const result = await aiGenerateImage(prompt, project.aspectRatio, providersState, references);
         if (result && result.imageData) {
-          attachImage('scene', id, { prompt, queuedAt: new Date().toISOString(), imageData: result.imageData, imageMimeType: result.mimeType, providerId: result.providerId, model: result.model });
+          attachImage('scene', id, { prompt, queuedAt: new Date().toISOString(), imageData: result.imageData, imageMimeType: result.mimeType, providerId: result.providerId, model: result.model, warning: result.warning });
         } else if (result?.error) {
           attachImage('scene', id, { prompt, queuedAt: new Date().toISOString(), error: result.error });
         }
@@ -131,6 +131,13 @@ export function SceneStudio({ stages, onNavigate, onBack, onApprove, onCreatePro
         </StageHeader>
       </div>
 
+      <div className="flex flex-wrap items-center gap-3 mb-4 text-xs font-bold text-white/70">
+        <label className="flex items-center gap-2">Scenes per episode
+          <input type="number" min={1} max={30} value={project.scenesPerEpisode ?? 6} disabled={busy}
+            onChange={(e) => updateProjectConfig({ scenesPerEpisode: Math.max(1, Math.min(30, Number(e.target.value) || 1)) })}
+            className="w-20 bg-white/5 border border-white/10 rounded-lg px-2 py-1.5 text-white" /></label>
+        <span className="text-white/40">Exact count enforced with top-up on generation.</span>
+      </div>
       {usedAI && !aiError && !busy && (
         <div className="text-[10px] font-bold text-success flex items-center gap-1.5 mb-3">
           <Check size={12} /> Scenes generated via AI provider
@@ -209,6 +216,9 @@ export function SceneStudio({ stages, onNavigate, onBack, onApprove, onCreatePro
                       )}
                       {sc.imageSlot && !sc.imageSlot.imageData && (
                         <div className="text-[10px] font-bold text-success flex items-center gap-1.5"><Check size={11} /> Image queued from prompt ({new Date(sc.imageSlot.queuedAt).toLocaleTimeString()})</div>
+                      )}
+                      {sc.imageSlot?.warning && (
+                        <div className="text-[10px] font-bold text-warning flex items-center gap-1.5"><AlertCircle size={11} /> {sc.imageSlot.warning}</div>
                       )}
                       {sc.imageSlot?.error && (
                         <div className="text-[10px] font-bold text-warning flex items-center gap-1.5"><AlertCircle size={11} /> {sc.imageSlot.error}</div>
