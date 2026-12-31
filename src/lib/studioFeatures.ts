@@ -3,9 +3,10 @@
 // and one-click episode export bundles (stored ZIP, no extra dependency).
 import type {
   AnimationPrompt, AudioScriptItem, CaptionPresetId, Character, CoverDraft,
-  Episode, GeneratedStory, HookCandidate, Location, ProjectConfig, Scene,
-  SeriesMemory, ShotRow, VoiceCastEntry,
+  Episode, GeneratedStory, HookCandidate, Location, MotionStyleId, PacingSettings,
+  ProjectConfig, Scene, SeriesMemory, ShotRow, VoiceCastEntry,
 } from '../types';
+import { DEFAULT_PACING } from '../types';
 
 // ---------- Shot list (feature 4) ----------
 export function parseDurationSeconds(duration: string): number {
@@ -71,15 +72,86 @@ function srtTime(sec: number): string {
   const h = Math.floor(sec / 3600), m = Math.floor((sec % 3600) / 60), s = Math.floor(sec % 60), ms = Math.round((sec % 1) * 1000);
   return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')},${String(ms).padStart(3, '0')}`;
 }
-/** Estimated timing from word count (~2.6 words/sec spoken). Labelled estimate in export. */
-export function buildSrt(items: AudioScriptItem[]): string {
+/** Estimated timing from word count (~2.6 words/sec at 1×, scaled by voice speed). Labelled estimate in export. */
+export function buildSrt(items: AudioScriptItem[], voiceSpeed = 1): string {
+  const wordsPerSecond = 2.6 * clampVoiceSpeed(voiceSpeed);
   let t = 0;
   return items.map((item, i) => {
-    const dur = Math.max(1.2, item.text.split(/\s+/).length / 2.6);
+    const dur = Math.max(1.2, countWords(item.text) / wordsPerSecond);
     const block = `${i + 1}\n${srtTime(t)} --> ${srtTime(t + dur)}\n${item.characterName ? `${item.characterName}: ` : ''}${item.text}\n`;
     t += dur;
     return block;
   }).join('\n');
+}
+
+// ---------- Pacing (voice speed vs target duration) + motion style ----------
+/** Baseline narration rate at 1× speed; matches the SRT estimate (2.6 words/sec). */
+export const BASE_WPM = 156;
+export const MIN_VOICE_SPEED = 0.75;
+export const MAX_VOICE_SPEED = 1.5;
+
+export function clampVoiceSpeed(speed: number): number {
+  if (!Number.isFinite(speed)) return 1;
+  return Math.min(MAX_VOICE_SPEED, Math.max(MIN_VOICE_SPEED, speed));
+}
+
+export function countWords(text: string): number {
+  return text.match(/[\p{L}\p{N}]+(?:['’-][\p{L}\p{N}]+)*/gu)?.length ?? 0;
+}
+
+export interface PacingEstimate {
+  wordCount: number;
+  voiceSpeed: number;
+  targetDurationSeconds: number;
+  /** Estimated spoken words per minute at the chosen speed. */
+  effectiveWpm: number;
+  estimatedSeconds: number;
+  /** Most words that fit the target at the chosen speed. */
+  maxWordsForTarget: number;
+  fits: boolean;
+  overBySeconds: number;
+  /** Words to cut to fit the target at the chosen speed (0 when it fits). */
+  wordsToCut: number;
+  /** Extra words that would still fit (0 when over). */
+  wordsOfHeadroom: number;
+  /** Speed that would make the current script fit exactly (may exceed 1.5×). */
+  requiredSpeed: number;
+}
+
+/** Estimate episode runtime from script text. An estimate, not a render guarantee:
+ *  real TTS pace varies by provider, voice and pauses. */
+export function estimatePacing(texts: string[], pacing: PacingSettings): PacingEstimate {
+  const voiceSpeed = clampVoiceSpeed(pacing.voiceSpeed);
+  const targetDurationSeconds = Number.isFinite(pacing.targetDurationSeconds) && pacing.targetDurationSeconds > 0
+    ? pacing.targetDurationSeconds : DEFAULT_PACING.targetDurationSeconds;
+  const wordCount = texts.reduce((n, t) => n + countWords(t), 0);
+  const effectiveWpm = BASE_WPM * voiceSpeed;
+  const estimatedSeconds = wordCount === 0 ? 0 : (wordCount / effectiveWpm) * 60;
+  const maxWordsForTarget = Math.floor((effectiveWpm / 60) * targetDurationSeconds);
+  const fits = estimatedSeconds <= targetDurationSeconds;
+  return {
+    wordCount, voiceSpeed, targetDurationSeconds, effectiveWpm, estimatedSeconds,
+    maxWordsForTarget, fits,
+    overBySeconds: Math.max(0, estimatedSeconds - targetDurationSeconds),
+    wordsToCut: fits ? 0 : Math.max(0, wordCount - maxWordsForTarget),
+    wordsOfHeadroom: fits ? Math.max(0, maxWordsForTarget - wordCount) : 0,
+    requiredSpeed: wordCount === 0 ? voiceSpeed : (wordCount / (targetDurationSeconds / 60)) / BASE_WPM,
+  };
+}
+
+export function formatDuration(seconds: number): string {
+  const total = Math.round(seconds);
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+}
+
+export const MOTION_STYLES: { id: MotionStyleId; label: string; note: string; renderHint: string }[] = [
+  { id: 'zoom', label: 'Zoom', note: 'Slow push-in on each still (Ken Burns)', renderHint: 'Slow continuous zoom-in on every scene still, easing out at each cut.' },
+  { id: 'pan', label: 'Pan', note: 'Slow left/right drift across the frame', renderHint: 'Slow horizontal pan across every scene still, alternating direction per scene.' },
+  { id: 'parallax', label: 'Parallax', note: 'Foreground/background move at different rates', renderHint: 'Layered parallax: foreground moves faster than background for depth on every scene.' },
+  { id: 'cinematic', label: 'Cinematic', note: 'Mixed zoom + pan, cuts on dialogue beats', renderHint: 'Cinematic mix of slow zoom and pan, with cuts timed to dialogue beats and cliffhangers.' },
+];
+export function motionStyleInfo(id: MotionStyleId | undefined) {
+  return MOTION_STYLES.find((m) => m.id === id) ?? MOTION_STYLES[3];
 }
 
 // ---------- Series memory ----------
@@ -203,6 +275,7 @@ export function buildEpisodeBundle(args: {
   project: ProjectConfig; episodeNumber: number; scenes: Scene[]; characters: Character[];
   locations: Location[]; animationPrompts: AnimationPrompt[]; audioScripts: AudioScriptItem[];
   imagePrompts: Record<string, string>; captionPreset: CaptionPresetId; coverDraft: CoverDraft | null;
+  pacing?: PacingSettings; motionStyle?: MotionStyleId;
 }): Blob {
   const enc = new TextEncoder();
   const ep = args.episodeNumber;
@@ -211,14 +284,32 @@ export function buildEpisodeBundle(args: {
   const files: BundleFile[] = [];
   const shotList = buildShotList(ep, args.scenes, args.characters, args.locations, args.animationPrompts, args.audioScripts);
   files.push({ name: 'shot-list.json', data: enc.encode(JSON.stringify(shotList, null, 2)) });
-  files.push({ name: 'animation-prompts.txt', data: enc.encode(epScenes.map((s) => {
-    const ap = args.animationPrompts.find((a) => a.sceneId === s.id);
-    return `EP${ep} SC${s.sceneNumber} "${s.title}"\n${ap?.prompt ?? '(no animation prompt yet)'}\n`;
-  }).join('\n')) });
+  const pacing: PacingSettings = { ...DEFAULT_PACING, ...args.pacing, voiceSpeed: clampVoiceSpeed(args.pacing?.voiceSpeed ?? DEFAULT_PACING.voiceSpeed) };
+  const motion = motionStyleInfo(args.motionStyle);
+  const pacingEst = estimatePacing(epAudio.map((a) => a.text), pacing);
+  files.push({ name: 'animation-prompts.txt', data: enc.encode(
+    `Motion style (project): ${motion.label} — ${motion.renderHint}\n\n` + epScenes.map((s) => {
+      const ap = args.animationPrompts.find((a) => a.sceneId === s.id);
+      return `EP${ep} SC${s.sceneNumber} "${s.title}"\n${ap?.prompt ?? '(no animation prompt yet)'}\n`;
+    }).join('\n')) });
   files.push({ name: 'image-prompts.txt', data: enc.encode(epScenes.map((s) =>
     `EP${ep} SC${s.sceneNumber} "${s.title}"\n${args.imagePrompts[s.id] ?? s.imageSlot?.prompt ?? '(no image prompt yet)'}\n`).join('\n')) });
   files.push({ name: 'script.txt', data: enc.encode(epAudio.map((a) => `${a.characterName ?? 'Narrator'}: ${a.text}`).join('\n')) });
-  files.push({ name: 'captions-estimated-timing.srt', data: enc.encode(buildSrt(epAudio)) });
+  files.push({ name: 'captions-estimated-timing.srt', data: enc.encode(buildSrt(epAudio, pacing.voiceSpeed)) });
+  files.push({ name: 'render-settings.txt', data: enc.encode([
+    `Render / assembly settings — ${args.project.title}, Episode ${ep}`,
+    `Motion style: ${motion.label} (${motion.id})`,
+    `Motion direction: ${motion.renderHint}`,
+    `Voice speed: ${pacing.voiceSpeed.toFixed(2)}x (estimated ${Math.round(pacingEst.effectiveWpm)} words per minute; baseline ${BASE_WPM} wpm at 1x)`,
+    `Target duration: ${pacing.targetDurationSeconds}s (${formatDuration(pacing.targetDurationSeconds)})`,
+    `Script: ${pacingEst.wordCount} words, estimated runtime ${formatDuration(pacingEst.estimatedSeconds)} (${Math.round(pacingEst.estimatedSeconds)}s)`,
+    pacingEst.wordCount === 0
+      ? 'Pacing: no script lines for this episode yet, so no runtime estimate.'
+      : pacingEst.fits
+        ? `Pacing: fits the target with about ${Math.round(pacing.targetDurationSeconds - pacingEst.estimatedSeconds)}s to spare.`
+        : `Pacing: WARNING — about ${Math.round(pacingEst.overBySeconds)}s over target at this speed; cut about ${pacingEst.wordsToCut} words (to ${pacingEst.maxWordsForTarget} or fewer), raise the speed, or extend the target.`,
+    'Runtime and caption timings are estimates from word count; align to final rendered audio before publishing. Render Studio applies this motion style in-browser; these settings are the shared project pacing/motion values.',
+  ].join('\n')) });
   const preset = CAPTION_PRESETS.find((p) => p.id === args.captionPreset);
   files.push({ name: 'caption-preset.txt', data: enc.encode(`${preset?.label}\n${preset?.note}\nASS style: ${preset?.assStyle}\nSRT timings are estimates from word count; align to final audio before publishing.`) });
   if (args.coverDraft) files.push({ name: 'cover-caption-hashtags.txt', data: enc.encode(
@@ -236,7 +327,7 @@ export function buildEpisodeBundle(args: {
     }
   });
   files.push({ name: 'README.txt', data: enc.encode(
-    `${args.project.title} — Episode ${ep} export bundle\nGenerated ${new Date().toISOString()}\nContains shot list, prompts, script, estimated captions, cover/caption draft, scene images and rendered audio lines present in the project. No video is generated by the studio; assemble externally.`) });
+    `${args.project.title} — Episode ${ep} export bundle\nGenerated ${new Date().toISOString()}\nMotion style: ${motion.label}. Voice speed: ${pacing.voiceSpeed.toFixed(2)}x. Target duration: ${pacing.targetDurationSeconds}s (estimated runtime ${formatDuration(pacingEst.estimatedSeconds)}). See render-settings.txt.\nContains shot list, prompts, script, estimated captions, render settings, cover/caption draft, scene images and rendered audio lines present in the project. Assemble the final video in Render Studio, which uses these same pacing/motion settings.`) });
   return makeZip(files);
 }
 export function downloadBlob(blob: Blob, filename: string): void {

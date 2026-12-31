@@ -2,9 +2,9 @@ import { useMemo, useRef, useState } from 'react';
 import { Clapperboard, Download, Play, Square, AlertCircle, CheckCircle2, Volume2 } from 'lucide-react';
 import { useProject } from '../../lib/projectContext';
 import { CAPTION_PRESETS, downloadBlob, parseDurationSeconds } from '../../lib/studioFeatures';
-import { renderEpisodeVideo, previewBrowserVoice, pickRecorderMime, type MotionStyle } from '../../lib/renderStudio';
+import { renderEpisodeVideo, previewBrowserVoice, pickRecorderMime } from '../../lib/renderStudio';
 import { NoProjectState } from './EpisodeStudio';
-import type { SectionId } from '../../types';
+import { DEFAULT_PACING, type MotionStyleId, type SectionId } from '../../types';
 
 interface Props {
   onNavigate: (s: SectionId) => void;
@@ -13,7 +13,7 @@ interface Props {
 }
 const btn = 'inline-flex items-center gap-2 h-9 px-3 rounded-md bg-white/[0.05] border border-white/[0.08] text-xs font-bold text-white/80 hover:text-white hover:bg-white/[0.09] transition-all disabled:opacity-50';
 const card = 'rounded-2xl border border-white/[0.07] bg-white/[0.02] p-5 space-y-3';
-const MOTIONS: { id: MotionStyle; label: string; note: string }[] = [
+const MOTIONS: { id: MotionStyleId; label: string; note: string }[] = [
   { id: 'zoom', label: 'Zoom', note: 'Slow push-in on each scene image' },
   { id: 'pan', label: 'Pan', note: 'Sideways drift across the frame' },
   { id: 'parallax', label: 'Parallax', note: 'Blurred backdrop + sharp foreground move at different speeds (fake depth)' },
@@ -23,8 +23,14 @@ const MOTIONS: { id: MotionStyle; label: string; note: string }[] = [
 export function RenderStudio({ onCreateProject, goDashboard }: Props) {
   const { project, episodes, scenes, audioScripts, creatorTools, setCreatorTools } = useProject();
   const [episodeNumber, setEpisodeNumber] = useState(1);
-  const [pacing, setPacing] = useState(1);
-  const [motion, setMotion] = useState<MotionStyle>('parallax');
+  // Unified settings: pacing + motion live in creatorTools (shared with
+  // Audio Studio / Creator Tools PacingMotionPanel), not local state.
+  const pacing = creatorTools.pacing?.voiceSpeed ?? DEFAULT_PACING.voiceSpeed;
+  const motion: MotionStyleId = creatorTools.motionStyle ?? 'parallax';
+  const setPacing = (voiceSpeed: number) => setCreatorTools({
+    pacing: { ...(creatorTools.pacing ?? DEFAULT_PACING), voiceSpeed },
+  });
+  const setMotion = (motionStyle: MotionStyleId) => setCreatorTools({ motionStyle });
   const [busy, setBusy] = useState(false);
   const [progress, setProgress] = useState(0);
   const [progressLabel, setProgressLabel] = useState('');
