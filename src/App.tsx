@@ -14,6 +14,7 @@ import { ImageStudio } from './components/sections/ImageStudio';
 import { AnimationPrompts } from './components/sections/AnimationPrompts';
 import { AudioPrompts } from './components/sections/AudioPrompts';
 import { Gallery } from './components/sections/Gallery';
+import { CreatorTools } from './components/sections/CreatorTools';
 import { ReferenceMovieStudio } from './components/sections/ReferenceMovieStudio';
 import { ProjectContext } from './lib/projectContext';
 import { createProject, saveProject, deleteProject as dbDeleteProject, type ProjectData, type SaveStatus } from './lib/db';
@@ -22,7 +23,8 @@ import { computeResumeStage } from './lib/resume';
 import { signOutUser } from './lib/auth';
 import { loadProviderChains, type ProviderChains } from './lib/providers';
 import { compressStoredImage } from './lib/imageCompress';
-import type { SectionId, ProjectConfig, ProductionStage, GeneratedStory, Character, Location, Scene, Episode, AnimationPrompt, AudioScriptItem, VoiceSettings, ImageSlot, CharacterVoiceAssignment, ReferenceState, ReferenceTranscript, ReferenceAnalysis, ReferenceBlueprint, ReferenceStyle } from './types';
+import { EMPTY_CREATOR_TOOLS } from './types';
+import type { SectionId, ProjectConfig, ProductionStage, GeneratedStory, Character, Location, Scene, Episode, AnimationPrompt, AudioScriptItem, VoiceSettings, ImageSlot, CharacterVoiceAssignment, ReferenceState, CreatorToolsState, ReferenceTranscript, ReferenceAnalysis, ReferenceBlueprint, ReferenceStyle } from './types';
 
 const PRODUCTION_STAGES: { id: SectionId; label: string }[] = [
   { id: 'story', label: 'Story' },
@@ -72,6 +74,7 @@ function emptyProjectData(config: ProjectConfig): ProjectData {
     characterVoices: [],
     approvals: {},
     reference: null,
+    creatorTools: EMPTY_CREATOR_TOOLS,
   };
 }
 
@@ -99,6 +102,7 @@ function App({ userEmail }: AppProps) {
   const [approvals, setApprovals] = useState<Record<string, boolean>>({});
   const [lastStage, setLastStage] = useState<string | null>(null);
   const [reference, setReferenceState] = useState<ReferenceState | null>(null);
+  const [creatorTools, setCreatorToolsState] = useState<CreatorToolsState>(EMPTY_CREATOR_TOOLS);
   const [providersState, setProvidersState] = useState<ProviderChains | null>(null);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('idle');
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -167,6 +171,7 @@ function App({ userEmail }: AppProps) {
       setApprovals({});
       setLastStage('story');
       setReferenceState(null);
+      setCreatorToolsState(EMPTY_CREATOR_TOOLS);
       setShowComplete(false);
       setSaveStatus('saved');
       setSaveError(null);
@@ -267,6 +272,7 @@ function App({ userEmail }: AppProps) {
     setCharacterVoices(data.characterVoices);
     setApprovals(data.approvals);
     setReferenceState(data.reference ?? null);
+    setCreatorToolsState(data.creatorTools ?? EMPTY_CREATOR_TOOLS);
     setShowComplete(false);
     // Continue = resume the exact stage where the user last stopped
     const resume = computeResumeStage(data.config.format, data.approvals, data.lastStage);
@@ -361,6 +367,7 @@ function App({ userEmail }: AppProps) {
     setApprovals({});
     setLastStage(null);
     setReferenceState(null);
+    setCreatorToolsState(EMPTY_CREATOR_TOOLS);
     setShowComplete(false);
     setActiveSection('dashboard');
   }, []);
@@ -412,7 +419,7 @@ function App({ userEmail }: AppProps) {
       imageHistory: withMedia ? imageHistory : imageHistory.map((h) => (heavy(h.imageData) ? { ...h, imageData: undefined } : h)),
       animationPrompts,
       audioScripts: withMedia ? audioScripts : audioScripts.map((a) => (heavy(a.audioData) ? { ...a, audioData: undefined, audioMimeType: undefined } : a)),
-      voiceSettings, characterVoices, approvals, reference, lastStage,
+      voiceSettings, characterVoices, approvals, reference, lastStage, creatorTools,
     });
     const full = buildPayload(true);
     const light = buildPayload(false);
@@ -429,12 +436,12 @@ function App({ userEmail }: AppProps) {
     setSaveError('Some rendered images/audio were too large to save and were left out of this save. They remain available in this session.');
     queueSave(projectId, light);
   }, [projectId, project, story, storyApproved, episodes, characters, locations, scenes,
-    imagePrompts, imageHistory, animationPrompts, audioScripts, voiceSettings, characterVoices, approvals, reference, lastStage, saveRetry, queueSave]);
+    imagePrompts, imageHistory, animationPrompts, audioScripts, voiceSettings, characterVoices, approvals, reference, lastStage, creatorTools, saveRetry, queueSave]);
 
   const ctxValue = useMemo(() => ({
     project, projectId, story, storyApproved,
     episodes, characters, locations, scenes,
-    imagePrompts, imageHistory, animationPrompts, audioScripts, voiceSettings, characterVoices, approvals, reference,
+    imagePrompts, imageHistory, animationPrompts, audioScripts, voiceSettings, characterVoices, approvals, reference, creatorTools,
     providersState, setProvidersState,
     setStory, approveStory,
     setEpisodes, updateEpisode,
@@ -452,18 +459,19 @@ function App({ userEmail }: AppProps) {
     setReferenceAnalysis: (a: ReferenceAnalysis | null) => setReferenceState((prev) => prev ? { ...prev, analysis: a, analysisApproved: false, blueprint: null, blueprintApproved: false } : null),
     setReferenceBlueprint: (b: ReferenceBlueprint | null) => setReferenceState((prev) => prev ? { ...prev, blueprint: b, blueprintApproved: false } : null),
     setReferenceApproval: (key: 'transcriptApproved' | 'analysisApproved' | 'blueprintApproved', value: boolean) => setReferenceState((prev) => prev ? { ...prev, [key]: value } : null),
+    setCreatorTools: (patch: Partial<CreatorToolsState>) => setCreatorToolsState((prev) => ({ ...prev, ...patch })),
     updateProjectConfig,
     createReferenceProject: handleCreateReferenceProject,
     startNewReferenceProject,
   }), [
     project, projectId, story, storyApproved, episodes, characters, locations, scenes,
-    imagePrompts, imageHistory, animationPrompts, audioScripts, voiceSettings, characterVoices, approvals, reference,
+    imagePrompts, imageHistory, animationPrompts, audioScripts, voiceSettings, characterVoices, approvals, reference, creatorTools,
     providersState, setProvidersState,
     setStory, approveStory, setEpisodes, updateEpisode, setCharacters, updateCharacter,
     setLocations, updateLocation, setScenes, updateScene, setImagePrompt, addImageHistory, removeImageHistory,
     setAnimationPrompts, updateAnimationPrompt, setAudioScripts, updateAudioScript,
     setVoiceSettings, setCharacterVoices, approveStage, resetAll, attachImage,
-    openProject, handleDeleteProject, reference, updateProjectConfig, handleCreateReferenceProject,
+    openProject, handleDeleteProject, reference, creatorTools, updateProjectConfig, handleCreateReferenceProject,
     startNewReferenceProject,
   ]);
 
@@ -494,6 +502,8 @@ function App({ userEmail }: AppProps) {
         return <AudioPrompts stages={stages} onNavigate={handleNavigate} onBack={goBack} onApprove={() => approveStage('audio')} {...createProps} />;
       case 'gallery':
         return <Gallery />;
+      case 'tools':
+        return <CreatorTools onNavigate={handleNavigate} onCreateProject={() => setShowCreateModal(true)} goDashboard={() => setActiveSection('dashboard')} />;
       default:
         return <Dashboard onNavigate={handleNavigate} onCreateProject={() => setShowCreateModal(true)} />;
     }

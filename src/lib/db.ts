@@ -2,7 +2,7 @@ import { supabase } from './dbClient';
 import type {
   ProjectConfig, GeneratedStory, Character, Location, Scene, Episode,
   AnimationPrompt, AudioScriptItem, VoiceSettings, CharacterVoiceAssignment,
-  ReferenceState,
+  ReferenceState, CreatorToolsState,
 } from '../types';
 
 export interface ProjectData {
@@ -21,6 +21,7 @@ export interface ProjectData {
   characterVoices: CharacterVoiceAssignment[];
   approvals: Record<string, boolean>;
   reference: ReferenceState | null;
+  creatorTools?: CreatorToolsState;
   lastStage?: string | null;
 }
 

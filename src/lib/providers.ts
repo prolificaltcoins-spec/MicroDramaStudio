@@ -210,11 +210,21 @@ export async function runGeneration(opts: {
   const { data, error } = await supabase.functions.invoke('provider-proxy', {
     body: { action: 'generate', capability: opts.capability, prompt: opts.prompt, system: opts.system, voice: opts.voice, aspectRatio: opts.aspectRatio, images, temperature: opts.temperature },
   });
+  const record = (ok: boolean, providerId = 'unknown', model = '') => {
+    try {
+      const key = 'studio-provider-usage';
+      const list = JSON.parse(localStorage.getItem(key) ?? '[]');
+      list.push({ at: new Date().toISOString(), capability: opts.capability, providerId, model, ok });
+      localStorage.setItem(key, JSON.stringify(list.slice(-2000)));
+    } catch { /* usage meter must never break generation */ }
+  };
   if (error) {
+    record(false);
     const parsed = await parseFunctionsError(error);
     throw new Error(parsed.error);
   }
-  if (!data || data.error) throw new Error(sanitize(data?.error ?? 'Empty response from provider chain'));
+  if (!data || data.error) { record(false); throw new Error(sanitize(data?.error ?? 'Empty response from provider chain')); }
+  record(true, data.providerId ?? 'unknown', data.model ?? '');
   return data;
 }
 

@@ -2,7 +2,7 @@ import { createContext, useContext } from 'react';
 import type {
   ProjectConfig, GeneratedStory, Character, Location, Scene, Episode,
   AnimationPrompt, AudioScriptItem, VoiceSettings, ImageSlot, CharacterVoiceAssignment,
-  ReferenceState, ReferenceTranscript, ReferenceAnalysis, ReferenceBlueprint, ReferenceStyle,
+  ReferenceState, CreatorToolsState, ReferenceTranscript, ReferenceAnalysis, ReferenceBlueprint, ReferenceStyle,
 } from '../types';
 import type { ProjectData } from './db';
 import type { ProviderChains } from './providers';
@@ -25,6 +25,7 @@ export interface ProjectState {
   approvals: Record<string, boolean>;
   providersState: ProviderChains | null;
   reference: ReferenceState | null;
+  creatorTools: CreatorToolsState;
 }
 
 export interface ProjectActions {
@@ -58,6 +59,7 @@ export interface ProjectActions {
   setReferenceAnalysis: (a: ReferenceAnalysis | null) => void;
   setReferenceBlueprint: (b: ReferenceBlueprint | null) => void;
   setReferenceApproval: (key: 'transcriptApproved' | 'analysisApproved' | 'blueprintApproved', value: boolean) => void;
+  setCreatorTools: (patch: Partial<CreatorToolsState>) => void;
   updateProjectConfig: (patch: Partial<ProjectConfig>) => void;
   createReferenceProject: (config: ProjectConfig, refState: ReferenceState, derivedStory: GeneratedStory) => Promise<void>;
   startNewReferenceProject: () => void;

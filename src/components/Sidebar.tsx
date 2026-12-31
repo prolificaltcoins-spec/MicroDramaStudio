@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, BookOpen, Film, Users, MapPin, Clapperboard,
-  Image as ImageIcon, Video, AudioLines, GalleryHorizontalEnd, Settings, MonitorPlay,
+  Image as ImageIcon, Video, AudioLines, GalleryHorizontalEnd, Settings, MonitorPlay, Wrench,
 } from 'lucide-react';
 import type { SectionId } from '../types';
 
@@ -24,6 +24,7 @@ const ALL_NAV: { id: SectionId; icon: React.ElementType; label: string }[] = [
   { id: 'audio', icon: AudioLines, label: 'Audio' },
   {
     id: 'gallery', icon: GalleryHorizontalEnd, label: 'Gallery' },
+  { id: 'tools', icon: Wrench, label: 'Creator Tools' },
 ];
 
 export function Sidebar({ active, onNavigate, onOpenSettings, format }: SidebarProps) {
