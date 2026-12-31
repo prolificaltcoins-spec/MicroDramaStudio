@@ -21,19 +21,18 @@ export function TranscriptProviderSettings() {
           <Youtube size={18} className="text-primary" /> Transcript API
         </h2>
         <p className="text-sm text-secondary leading-relaxed max-w-2xl">
-          Used only by the Reference Movie Studio to extract transcripts from YouTube videos. The integration uses
-          TranscriptAPI.com (GetYouTubeTranscript). Your API key stays in Supabase Edge Function Secrets — it is never
-          stored in the app, the database, or the browser.
+          Used only by the Reference Movie Studio to extract transcripts from YouTube videos. Extraction tries FetchTranscript first, then Supadata as fallback (both free tiers reset monthly).
+          Your API keys stay in Bolt database Secrets — they are never stored in the app, the database, or the browser.
         </p>
       </div>
 
       <div className="rounded-2xl border border-white/10 bg-white/[0.03] p-5 space-y-4">
         <div className="flex items-center justify-between gap-4">
           <div>
-            <p className="text-sm font-bold text-white">GetYouTubeTranscript (TranscriptAPI.com)</p>
+            <p className="text-sm font-bold text-white">FetchTranscript → Supadata (fallback)</p>
             <p className="text-xs text-secondary mt-1">
               Endpoint: <span className="text-white/70 font-mono">POST /youtube-transcript</span> (Supabase Edge Function) →
-              <span className="text-white/70 font-mono"> https://transcriptapi.com/api/v2/youtube/transcript</span>
+              <span className="text-white/70 font-mono"> api.fetchtranscript.com → api.supadata.ai</span>
             </p>
           </div>
           <span className="shrink-0 px-2.5 py-1 rounded-full text-[10px] font-black bg-primary/10 border border-primary/25 text-primary">
@@ -51,7 +50,7 @@ export function TranscriptProviderSettings() {
             {testing ? 'Testing…' : 'Test Connection'}
           </button>
           <p className="text-[11px] text-secondary">
-            Set the <span className="font-mono text-white/70">YOUTUBE_TRANSCRIPT_API_KEY</span> secret in your Supabase Edge Function secrets to enable extraction.
+            Set <span className="font-mono text-white/70">FETCHTRANSCRIPT_API_KEY</span> and <span className="font-mono text-white/70">SUPADATA_API_KEY</span> in Bolt → database icon → Secrets to enable extraction.
           </p>
         </div>
 
