@@ -68,7 +68,7 @@ export function ReferenceMovieStudio({ onBack, onProceed }: Props) {
 
   const isReferenceProjectOpen = !!project && !!projectId && project.isReference === true && reference?.blueprintApproved;
 
-  const videoIdMatch = youtubeUrl.match(/(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/embed\/|youtube\.com\/shorts\/)([a-zA-Z0-9_-]{11})/);
+  const videoIdMatch = youtubeUrl.match(/(?:[?&]v=|youtu\.be\/|youtube(?:-nocookie)?\.com\/(?:embed|shorts|live|v)\/)([a-zA-Z0-9_-]{11})/);
   const isValidYoutubeUrl = !!videoIdMatch || /^[a-zA-Z0-9_-]{11}$/.test(youtubeUrl.trim());
 
   const effectiveTranscript = editedTranscript.trim() || transcript?.content?.trim() || '';

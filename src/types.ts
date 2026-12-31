@@ -274,7 +274,7 @@ export interface ProductionStage {
 export interface ShotRow {
   sceneId: string; episodeNumber: number; sceneNumber: number; title: string;
   durationSeconds: number; action: string; camera: string; location: string;
-  characters: string[]; wardrobe: string; dialogueLines: number; hasImage: boolean; hasAnimationPrompt: boolean;
+  characters: string[]; wardrobe: string; dialogueLines: number; hasImage: boolean; hasAnimationPrompt: boolean; prompt: string;
 }
 export interface HookCandidate { id: string; text: string; angle: string; score: number; reasons: string[]; }
 export type CaptionPresetId = 'bold-center' | 'karaoke-bottom' | 'minimal-safe' | 'recap-narrator';

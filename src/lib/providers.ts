@@ -251,9 +251,9 @@ export async function runGeneration(opts: {
   if (error) {
     record(false);
     const parsed = await parseFunctionsError(error);
-    throw new Error(parsed.error);
+    throw new Error(parsed.attempts?.length ? `${parsed.error} — ${parsed.attempts.map((a) => `${a.providerId}: ${a.error}`).join(' | ')}` : parsed.error);
   }
-  if (!data || data.error) { record(false); throw new Error(sanitize(data?.error ?? 'Empty response from provider chain')); }
+  if (!data || data.error) { record(false); const att = Array.isArray(data?.attempts) ? data.attempts.map((a: {providerId:string;error:string}) => `${a.providerId}: ${a.error}`).join(' | ') : ''; throw new Error(sanitize(`${data?.error ?? 'Empty response from provider chain'}${att ? ` — ${att}` : ''}`)); }
   record(true, data.providerId ?? 'unknown', data.model ?? '');
   return data;
 }

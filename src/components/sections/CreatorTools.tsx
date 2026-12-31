@@ -173,28 +173,23 @@ export function CreatorTools({ onCreateProject, goDashboard }: Props) {
         {shots.length === 0
           ? <p className="text-xs text-white/50">No scenes yet for this episode. Generate scenes first, then plan shots here.</p>
           : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs text-white/75">
-                <thead><tr className="text-white/40">
-                  <th className="py-1 pr-2">Shot</th><th className="pr-2">Dur.</th><th className="pr-2">One action</th>
-                  <th className="pr-2">Camera</th><th className="pr-2">Location / cast</th><th className="pr-2">Assets</th><th />
-                </tr></thead>
-                <tbody>
-                  {shots.map((s) => (
-                    <tr key={s.sceneId} className="border-t border-white/[0.06] align-top">
-                      <td className="py-2 pr-2 font-bold text-white">SC{s.sceneNumber}<br /><span className="font-normal text-white/50">{s.title}</span></td>
-                      <td className="pr-2">{s.durationSeconds}s</td>
-                      <td className="pr-2 max-w-[260px]">{s.action}</td>
-                      <td className="pr-2">{s.camera}</td>
-                      <td className="pr-2">{s.location}<br /><span className="text-white/50">{s.characters.join(', ') || '—'} · {s.dialogueLines} lines</span></td>
-                      <td className="pr-2">{s.hasImage ? '🖼' : '—'} {s.hasAnimationPrompt ? '🎬' : ''}</td>
-                      <td><button className={btn} disabled={busy === s.sceneId} onClick={() => void regenerateScene(s.sceneId)}>
-                        <RefreshCw size={12} /> {busy === s.sceneId ? 'Working…' : 'Regenerate scene'}</button></td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-              <p className="text-[11px] text-white/40 mt-2">Total planned: {shots.reduce((n, s) => n + s.durationSeconds, 0)}s. Regenerating a scene replaces only that scene; its old image is cleared so it cannot mismatch.</p>
+            <div className="space-y-3">
+              {shots.map((s) => (
+                <article key={s.sceneId} className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <p className="text-[10px] font-black uppercase tracking-wider text-primary">Shot {s.sceneNumber} · {s.durationSeconds}s · {s.camera}</p>
+                      <h3 className="text-sm font-black text-white">{s.title}</h3>
+                      <p className="text-[11px] text-white/50">{s.location} · {s.characters.join(', ') || 'No cast'} · {s.dialogueLines} dialogue lines · {s.hasImage ? 'Image ready' : 'No image'} · {s.hasAnimationPrompt ? 'Animation prompt ready' : 'No animation prompt'}</p>
+                    </div>
+                    <button className={btn} disabled={busy === s.sceneId} onClick={() => void regenerateScene(s.sceneId)}>
+                      <RefreshCw size={12} /> {busy === s.sceneId ? 'Working…' : 'Regenerate scene'}</button>
+                  </div>
+                  <p className="mt-3 text-xs leading-relaxed text-white/80"><span className="font-black text-white">Action: </span>{s.action}</p>
+                  <p className="mt-2 rounded-lg bg-black/20 p-3 text-[11px] leading-relaxed text-white/60"><span className="font-black text-white/80">Prompt: </span>{s.prompt}</p>
+                </article>
+              ))}
+              <p className="text-[11px] text-white/40">Total planned: {shots.reduce((n, s) => n + s.durationSeconds, 0)}s. Regenerating a scene replaces only that scene; its old image is cleared so it cannot mismatch.</p>
             </div>
           )}
       </section>

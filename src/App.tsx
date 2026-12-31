@@ -146,9 +146,13 @@ function App({ userEmail }: AppProps) {
 
   const resetAllRef = useRef<() => void>(() => {});
 
+  const dismissComplete = useCallback(() => {
+    try { localStorage.setItem(`complete-popup-shown:${projectId ?? project?.title ?? ''}`, '1'); } catch { /* ignore */ }
+    setShowComplete(false);
+  }, [projectId, project?.title]);
+
   const handleNavigate = useCallback((section: SectionId) => {
-    setActiveSection(section);
-    if (allComplete) setShowComplete(true);
+    setActiveSection(section); // completion popup shows once on completion, never on navigation
   }, [allComplete]);
 
   // Remember the production stage the user last worked in so Continue reopens it
@@ -257,7 +261,7 @@ function App({ userEmail }: AppProps) {
     } else if (idx === stages.length - 1) {
       // Last stage approved
       const allDone = requiredStages.every((s) => s.id === stage || approvals[s.id] || stage === s.id);
-      if (allDone) setShowComplete(true);
+      if (allDone && !localStorage.getItem(`complete-popup-shown:${projectId ?? project?.title ?? ''}`)) setShowComplete(true);
       else setActiveSection('gallery');
     }
   }, [stages, approvals, requiredStages]);
@@ -556,7 +560,7 @@ function App({ userEmail }: AppProps) {
 
         {/* Completion ribbon */}
         {allComplete && showComplete && project && (
-          <div className="fixed inset-0 z-[200] bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fade-in" onClick={() => setShowComplete(false)}>
+          <div className="fixed inset-0 z-[200] bg-black/80 backdrop-blur-md flex items-center justify-center p-4 animate-fade-in" onClick={dismissComplete}>
             <div className="bg-app-card border-2 border-success/40 rounded-3xl p-8 md:p-12 max-w-lg w-full text-center shadow-3xl animate-scale-in" onClick={(e) => e.stopPropagation()}>
               <div className="w-20 h-20 rounded-full bg-success/10 border-2 border-success/30 flex items-center justify-center mx-auto mb-6">
                 <CheckCircle2 size={40} className="text-success" />
@@ -565,10 +569,10 @@ function App({ userEmail }: AppProps) {
               <h2 className="text-2xl md:text-4xl font-black text-white tracking-tight mb-4">{project.title}</h2>
               <p className="text-sm text-secondary mb-6">All required stages have been approved. Your production is ready.</p>
               <div className="flex gap-3 justify-center">
-                <button onClick={() => { setShowComplete(false); setActiveSection('gallery'); }} className="px-5 py-2.5 rounded-xl text-sm font-black bg-primary text-primary-foreground hover:shadow-glow transition-all">
+                <button onClick={() => { dismissComplete(); setActiveSection('gallery'); }} className="px-5 py-2.5 rounded-xl text-sm font-black bg-primary text-primary-foreground hover:shadow-glow transition-all">
                   View Gallery
                 </button>
-                <button onClick={() => setShowComplete(false)} className="px-5 py-2.5 rounded-xl text-sm font-bold text-white/60 hover:text-white hover:bg-white/5 transition-all">
+                <button onClick={dismissComplete} className="px-5 py-2.5 rounded-xl text-sm font-bold text-white/60 hover:text-white hover:bg-white/5 transition-all">
                   Close
                 </button>
               </div>

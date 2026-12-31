@@ -42,41 +42,9 @@ export function StoryStudio({ stages, onNavigate, onBack, onApprove, onCreatePro
     }
   };
 
-  const startEdit = () => {
-    if (!story) return;
-    setDraft(JSON.stringify({
-      hook: story.hook, logline: story.logline, setting: story.setting, protagonist: story.protagonist,
-      antagonist: story.antagonist, conflict: story.conflict, actOne: story.actOne,
-      actTwo: story.actTwo, actThree: story.actThree, twist: story.twist, resolution: story.resolution,
-      fullStory: story.fullStory,
-    }, null, 2));
-    setEditing(true);
-  };
+  const startEdit = () => { if (!story) return; setDraft(story.fullStory); setEditing(true); };
 
-  const saveEdit = () => {
-    if (!story) return;
-    try {
-      const parsed = JSON.parse(draft);
-      setStory({
-        ...story,
-        hook: String(parsed.hook ?? story.hook),
-        logline: String(parsed.logline ?? story.logline),
-        setting: String(parsed.setting ?? story.setting),
-        protagonist: readableProfile(parsed.protagonist ?? story.protagonist),
-        antagonist: readableProfile(parsed.antagonist ?? story.antagonist),
-        conflict: String(parsed.conflict ?? story.conflict),
-        actOne: String(parsed.actOne ?? story.actOne),
-        actTwo: String(parsed.actTwo ?? story.actTwo),
-        actThree: String(parsed.actThree ?? story.actThree),
-        twist: String(parsed.twist ?? story.twist),
-        resolution: String(parsed.resolution ?? story.resolution),
-        fullStory: String(parsed.fullStory ?? story.fullStory),
-      });
-      setEditing(false);
-    } catch {
-      // keep the editor open on invalid JSON
-    }
-  };
+  const saveEdit = () => { if (!story) return; setStory({ ...story, fullStory: draft }); setEditing(false); };
 
   const hasStory = story !== null;
 
@@ -150,14 +118,14 @@ export function StoryStudio({ stages, onNavigate, onBack, onApprove, onCreatePro
         <div className="max-w-4xl space-y-4">
           <div className="bg-app-card border border-primary/30 rounded-2xl p-5">
             <div className="flex items-center justify-between mb-3">
-              <span className="text-xs font-bold text-primary uppercase tracking-wider">Editing story fields</span>
-              <span className="text-[10px] text-muted">JSON — one field per story element</span>
+              <span className="text-xs font-bold text-primary uppercase tracking-wider">Editing story</span>
+              <span className="text-[10px] text-muted">The story itself — planning notes stay behind the scenes</span>
             </div>
             <textarea
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
               rows={22}
-              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white text-xs font-mono focus:outline-none focus:border-primary/50 transition-colors resize-none leading-relaxed"
+              className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white text-sm focus:outline-none focus:border-primary/50 transition-colors resize-none leading-relaxed"
             />
             <div className="flex justify-end gap-2 mt-4">
               <button onClick={() => setEditing(false)} className="inline-flex items-center justify-center gap-2 shrink-0 whitespace-nowrap h-9 px-4 rounded-lg text-xs font-bold text-white/60 hover:text-white hover:bg-white/5 transition-all">Cancel</button>
@@ -173,22 +141,7 @@ export function StoryStudio({ stages, onNavigate, onBack, onApprove, onCreatePro
             <div className="text-xs font-black text-primary uppercase tracking-[0.3em] mb-2">Generated Title</div>
             <h2 className="text-2xl md:text-3xl font-black text-white tracking-tight">{story.title}</h2>
           </div>
-          <StoryCard label="Opening Hook" text={story.hook} accent />
-          <StoryCard label="Logline" text={story.logline} />
-          <StoryCard label="Complete Story" text={story.fullStory} />
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <StoryCard label="Protagonist" text={story.protagonist} />
-            <StoryCard label="Antagonist" text={story.antagonist} />
-          </div>
-          <StoryCard label="Setting" text={story.setting} />
-          <StoryCard label="Act One" text={story.actOne} />
-          <StoryCard label="Act Two" text={story.actTwo} />
-          <StoryCard label="Act Three" text={story.actThree} />
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <StoryCard label="Central Conflict" text={story.conflict} />
-            <StoryCard label="Major Twist" text={story.twist} />
-          </div>
-          <StoryCard label="Ending" text={story.resolution} />
+          <StoryCard label="Story" text={story.fullStory} />
           {storyApproved && (
             <div className="flex items-center gap-2 p-3 rounded-xl bg-success/10 border border-success/20">
               <Check size={14} className="text-success" />

@@ -19,12 +19,27 @@ function uint8ToBase64(bytes: Uint8Array): string {
   return btoa(binary);
 }
 
+export function isRawPcm(mimeType: string): boolean { return /l16|pcm/i.test(mimeType); }
+function pcmRate(mimeType: string): number { const m = mimeType.match(/rate=(\d+)/); return m ? parseInt(m[1], 10) : 24000; }
+/** Gemini TTS returns raw 16-bit PCM (audio/L16) browsers cannot play/download directly. Wrap as WAV. */
+export function playableAudio(base64: string, mimeType: string): { base64: string; mimeType: string } {
+  if (!isRawPcm(mimeType)) return { base64, mimeType };
+  const pcm = base64ToUint8(base64); const rate = pcmRate(mimeType);
+  const wav = new Uint8Array(44 + pcm.length); const v = new DataView(wav.buffer);
+  const ws = (o: number, t: string) => { for (let i = 0; i < t.length; i++) v.setUint8(o + i, t.charCodeAt(i)); };
+  ws(0, 'RIFF'); v.setUint32(4, 36 + pcm.length, true); ws(8, 'WAVE'); ws(12, 'fmt ');
+  v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+  v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true);
+  ws(36, 'data'); v.setUint32(40, pcm.length, true); wav.set(pcm, 44);
+  return { base64: uint8ToBase64(wav), mimeType: 'audio/wav' };
+}
 async function decodeToAudioBuffer(
   ctx: AudioContext,
   base64: string,
   mimeType: string,
 ): Promise<AudioBuffer> {
-  const bytes = base64ToUint8(base64);
+  const playable = playableAudio(base64, mimeType);
+  const bytes = base64ToUint8(playable.base64);
   const arrayBuffer = bytes.buffer.slice(0, bytes.byteLength);
   return ctx.decodeAudioData(arrayBuffer);
 }
@@ -123,7 +138,7 @@ export async function combineAudioSegments(
 
   if (segments.length === 1) {
     onProgress?.({ current: 1, total: 1, phase: 'done' });
-    return { base64: segments[0].base64, mimeType: segments[0].mimeType };
+    return playableAudio(segments[0].base64, segments[0].mimeType);
   }
 
   const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -160,7 +175,8 @@ export async function combineAudioSegments(
 }
 
 /** Download a base64-encoded audio blob as a file. */
-export function downloadBase64Audio(base64: string, mimeType: string, filename: string): void {
+export function downloadBase64Audio(base64In: string, mimeTypeIn: string, filename: string): void {
+  const { base64, mimeType } = playableAudio(base64In, mimeTypeIn);
   const bytes = base64ToUint8(base64);
   const blob = new Blob([bytes], { type: mimeType });
   const url = URL.createObjectURL(blob);
