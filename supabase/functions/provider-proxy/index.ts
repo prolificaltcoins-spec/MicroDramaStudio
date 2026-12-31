@@ -16,6 +16,10 @@ const SECRET_NAMES: Record<string, string> = {
   zai: "ZAI_API_KEY",
   llm7: "LLM7_API_KEY",
   freellmapi: "FREELLMAPI_API_KEY",
+  agnes: "AGNES_API_KEY",
+  googletts: "GOOGLE_TTS_API_KEY",
+  polly: "AWS_ACCESS_KEY_ID",
+  kokoro: "KOKORO_API_KEY",
 };
 
 // Capabilities each provider platform can offer at all. Whether a configured
@@ -29,6 +33,10 @@ const SUPPORTED_CAPS: Record<string, ("text" | "image" | "audio")[]> = {
   zai: ["text"],
   llm7: ["text"],
   freellmapi: ["text", "image", "audio"],
+  agnes: ["image"],
+  googletts: ["audio"],
+  polly: ["audio"],
+  kokoro: ["audio"],
 };
 
 // Known TTS model IDs for Groq — Whisper models are speech-to-text, NOT TTS
@@ -83,6 +91,10 @@ const DEFAULT_BASE_URLS: Record<string, string> = {
   zai: "https://api.z.ai/api/paas/v4",
   llm7: "https://api.llm7.io",
   freellmapi: "http://localhost:8787/v1",
+  agnes: "https://apihub.agnes-ai.com",
+  googletts: "https://texttospeech.googleapis.com",
+  polly: "https://polly.us-east-1.amazonaws.com",
+  kokoro: "http://localhost:8880/v1",
 };
 
 interface ProviderConfig {
@@ -124,6 +136,7 @@ interface ProviderResult {
   httpStatus?: number; // upstream HTTP status code
   providerId?: string;
   model?: string;
+  warning?: string;
 }
 
 function jsonHeaders(authStyle: string, apiKey: string, extra: Record<string, string> = {}): Record<string, string> {
@@ -238,6 +251,16 @@ async function callGroq(cfg: ProviderConfig, key: string, req: ChainRequest): Pr
       method: "POST",
       headers: jsonHeaders("bearer", key),
       body: JSON.stringify({ model, messages: messagesFor(req), max_tokens: 4096, temperature: tempFor(req) }),
+    });
+    if (!r.ok) return classifyHttp(r.status, await r.text());
+    const data = await r.json();
+    const text = data.choices?.[0]?.message?.content;
+    if (!text) return err("Empty response from model", "unusable");
+    return { ok: true, text };
+  }
+  if (req.capability === "audio") {
+    const model = cfg.audio_model;
+    if (!model) return err("No audio model configured", "missing-model");
     if (isGroqSttModel(model)) {
       return err(
         `"${model}" is a speech-to-text (transcription) model, not a text-to-speech model. ` +
@@ -547,6 +570,123 @@ async function callFreeLLMAPI(cfg: ProviderConfig, key: string, req: ChainReques
   return { ok: true, audioData: bytesToBase64(new Uint8Array(buf)), mimeType: `audio/${fmt}` };
 }
 
+
+// 9. Agnes AI — free image generation; reference images sent when present.
+async function callAgnes(cfg: ProviderConfig, key: string, req: ChainRequest): Promise<ProviderResult> {
+  if (req.capability !== "image") return err("Agnes adapter supports image generation only in this studio", "unsupported");
+  const base = (cfg.base_url || DEFAULT_BASE_URLS.agnes).replace(/\/+$/, "");
+  const model = cfg.image_model || "agnes-image-2.1-flash";
+  const size = req.aspectRatio === "16:9" ? "1792x1024" : req.aspectRatio === "1:1" ? "1024x1024" : "1024x1792";
+  const attempt = async (withRefs: boolean) => fetch(`${base}/v1/images/generations`, {
+    method: "POST", headers: jsonHeaders("bearer", key),
+    body: JSON.stringify({ model, prompt: req.prompt, size, n: 1, ...(withRefs && req.images?.length ? { image: req.images } : {}) }),
+  });
+  let r = await attempt(true);
+  let warning: string | undefined;
+  if (!r.ok && req.images?.length && (r.status === 400 || r.status === 422)) {
+    // Honest fallback: reference input rejected, retry text-only and warn.
+    warning = "Agnes rejected reference-image input; image generated from text only — character consistency not guaranteed.";
+    r = await attempt(false);
+  }
+  if (!r.ok) return classifyHttp(r.status, await r.text());
+  const data = await r.json();
+  const item = data?.data?.[0];
+  if (item?.b64_json) return { ok: true, imageData: item.b64_json, mimeType: "image/png", warning };
+  if (item?.url) {
+    const ir = await fetch(item.url);
+    if (ir.ok) return { ok: true, imageData: bytesToBase64(new Uint8Array(await ir.arrayBuffer())), mimeType: ir.headers.get("content-type") ?? "image/png", warning };
+  }
+  return err("Agnes returned no image", "unusable");
+}
+
+// Monthly character caps (server-side best-effort + per-request limit).
+// Defaults sit BELOW free allowances: Google Neural2/Chirp 1M/mo, Polly Neural 1M/mo.
+const TTS_MONTHLY_CAPS: Record<string, number> = { googletts: 900_000, polly: 900_000 };
+const ttsUsage = new Map<string, number>();
+function ttsCapGuard(provider: string, chars: number): ProviderResult | null {
+  if (chars > 5000) return err("TTS request exceeds 5000 characters; split the line.", "config-error");
+  const cap = Number(Deno.env.get(provider === "googletts" ? "GOOGLE_TTS_MONTHLY_CHAR_CAP" : "POLLY_MONTHLY_CHAR_CAP") ?? TTS_MONTHLY_CAPS[provider]);
+  const key = `${provider}:${new Date().toISOString().slice(0, 7)}`;
+  const used = ttsUsage.get(key) ?? 0;
+  if (used + chars > cap) return err(`${provider} monthly safety cap reached (${used}/${cap} chars). Blocked to prevent billing overage.`, "rate-limited");
+  ttsUsage.set(key, used + chars);
+  return null;
+}
+
+// 10. Google Cloud TTS — key in GOOGLE_TTS_API_KEY secret only.
+async function callGoogleTTS(cfg: ProviderConfig, key: string, req: ChainRequest): Promise<ProviderResult> {
+  if (req.capability !== "audio") return err("Google Cloud TTS supports audio only", "unsupported");
+  const text = req.prompt ?? "";
+  const guard = ttsCapGuard("googletts", text.length); if (guard) return guard;
+  const base = (cfg.base_url || DEFAULT_BASE_URLS.googletts).replace(/\/+$/, "");
+  const voiceName = cfg.audio_model && cfg.audio_model.includes("-") ? cfg.audio_model : (req.voice?.gender === "male" ? "en-US-Neural2-D" : "en-US-Neural2-F");
+  const languageCode = voiceName.split("-").slice(0, 2).join("-");
+  const r = await fetch(`${base}/v1/text:synthesize`, {
+    method: "POST", headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+    body: JSON.stringify({ input: { text }, voice: { languageCode, name: voiceName }, audioConfig: { audioEncoding: "MP3", speakingRate: clampNum(req.voice?.speed, 0.25, 4, 1) } }),
+  });
+  if (!r.ok) return classifyHttp(r.status, await r.text());
+  const data = await r.json();
+  if (!data?.audioContent) return err("Google TTS returned no audio", "unusable");
+  return { ok: true, audioData: data.audioContent, mimeType: "audio/mpeg" };
+}
+
+// 11. Amazon Polly — SigV4, secrets AWS_ACCESS_KEY_ID/AWS_SECRET_ACCESS_KEY, region = account_id or AWS_REGION.
+async function hmac(key: ArrayBuffer | Uint8Array, msg: string): Promise<ArrayBuffer> {
+  const k = await crypto.subtle.importKey("raw", key as BufferSource, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  return crypto.subtle.sign("HMAC", k, new TextEncoder().encode(msg));
+}
+async function sha256Hex(msg: string): Promise<string> {
+  const h = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(msg));
+  return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+async function callPolly(cfg: ProviderConfig, key: string, req: ChainRequest): Promise<ProviderResult> {
+  if (req.capability !== "audio") return err("Amazon Polly supports audio only", "unsupported");
+  const secret = Deno.env.get("AWS_SECRET_ACCESS_KEY") ?? "";
+  if (!secret) return err("Missing secret AWS_SECRET_ACCESS_KEY in Supabase Edge Function secrets", "missing-config");
+  const text = req.prompt ?? "";
+  const guard = ttsCapGuard("polly", text.length); if (guard) return guard;
+  const region = cfg.account_id || Deno.env.get("AWS_REGION") || "us-east-1";
+  const host = `polly.${region}.amazonaws.com`;
+  const voiceId = cfg.audio_model || (req.voice?.gender === "male" ? "Matthew" : "Joanna");
+  const body = JSON.stringify({ Text: text, OutputFormat: "mp3", VoiceId: voiceId, Engine: "neural" });
+  const now = new Date();
+  const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
+  const dateStamp = amzDate.slice(0, 8);
+  const payloadHash = await sha256Hex(body);
+  const canonical = ["POST", "/v1/speech", "", `content-type:application/json\nhost:${host}\nx-amz-date:${amzDate}\n`, "content-type;host;x-amz-date", payloadHash].join("\n");
+  const scope = `${dateStamp}/${region}/polly/aws4_request`;
+  const toSign = ["AWS4-HMAC-SHA256", amzDate, scope, await sha256Hex(canonical)].join("\n");
+  let k: ArrayBuffer = await hmac(new TextEncoder().encode("AWS4" + secret), dateStamp);
+  k = await hmac(k, region); k = await hmac(k, "polly"); k = await hmac(k, "aws4_request");
+  const sig = [...new Uint8Array(await hmac(k, toSign))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const r = await fetch(`https://${host}/v1/speech`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-amz-date": amzDate, "Authorization": `AWS4-HMAC-SHA256 Credential=${key}/${scope}, SignedHeaders=content-type;host;x-amz-date, Signature=${sig}` },
+    body,
+  });
+  if (!r.ok) return classifyHttp(r.status, await r.text());
+  const buf = await r.arrayBuffer();
+  if (buf.byteLength < 100) return err("Polly returned no audio", "unusable");
+  return { ok: true, audioData: bytesToBase64(new Uint8Array(buf)), mimeType: "audio/mpeg" };
+}
+
+// 12. Kokoro — self-hosted OpenAI-compatible endpoint (base_url), optional key.
+async function callKokoro(cfg: ProviderConfig, key: string, req: ChainRequest): Promise<ProviderResult> {
+  if (req.capability !== "audio") return err("Kokoro supports audio only", "unsupported");
+  const base = (cfg.base_url || DEFAULT_BASE_URLS.kokoro).replace(/\/+$/, "");
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (key) headers["Authorization"] = `Bearer ${key}`;
+  const r = await fetch(`${base}/audio/speech`, {
+    method: "POST", headers,
+    body: JSON.stringify({ model: cfg.audio_model || "kokoro", input: req.prompt, voice: req.voice?.voice || (req.voice?.gender === "male" ? "am_adam" : "af_heart"), response_format: "mp3", speed: clampNum(req.voice?.speed, 0.25, 4, 1) }),
+  });
+  if (!r.ok) return classifyHttp(r.status, await r.text());
+  const buf = await r.arrayBuffer();
+  if (buf.byteLength < 100) return err("Kokoro returned no audio", "unusable");
+  return { ok: true, audioData: bytesToBase64(new Uint8Array(buf)), mimeType: "audio/mpeg" };
+}
+
 const ADAPTERS: Record<string, (cfg: ProviderConfig, key: string, req: ChainRequest) => Promise<ProviderResult>> = {
   gemini: callGemini,
   groq: callGroq,
@@ -556,6 +696,10 @@ const ADAPTERS: Record<string, (cfg: ProviderConfig, key: string, req: ChainRequ
   zai: callZai,
   llm7: callLLM7,
   freellmapi: callFreeLLMAPI,
+  agnes: callAgnes,
+  googletts: callGoogleTTS,
+  polly: callPolly,
+  kokoro: callKokoro,
 };
 
 function messagesFor(req: ChainRequest) {
@@ -697,7 +841,7 @@ Deno.serve(async (req: Request) => {
     for (const target of candidates) {
       const secretName = SECRET_NAMES[target.provider_id];
       const key = Deno.env.get(secretName) ?? "";
-      if (!key && target.provider_id !== "llm7" && target.provider_id !== "freellmapi") {
+      if (!key && target.provider_id !== "llm7" && target.provider_id !== "freellmapi" && target.provider_id !== "kokoro") {
         attempts.push({ providerId: target.provider_id, error: `Missing API key — set the secret ${secretName} in your Supabase Edge Function secrets` });
         continue;
       }
@@ -710,7 +854,11 @@ Deno.serve(async (req: Request) => {
       try {
         const result = await withTimeout(adapter(configFor(target, capability), key, body), 90_000);
         if (result.ok) {
-          return jsonRes({ ok: true, ...result, providerId: target.provider_id, model: target.model_id });
+          const warnings = [
+            ...(attempts.length ? [`Fell back to ${target.provider_id} after: ${attempts.map((a) => `${a.providerId}: ${a.error}`).join(" | ")}`] : []),
+            ...(result.warning ? [result.warning] : []),
+          ];
+          return jsonRes({ ok: true, ...result, providerId: target.provider_id, model: target.model_id, attempts, warnings });
         }
         attempts.push({ providerId: target.provider_id, error: result.error ?? "Unknown error", httpStatus: result.httpStatus });
       } catch (e) {

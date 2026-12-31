@@ -24,6 +24,8 @@ import { signOutUser } from './lib/auth';
 import { loadProviderChains, type ProviderChains } from './lib/providers';
 import { compressStoredImage } from './lib/imageCompress';
 import { EMPTY_CREATOR_TOOLS } from './types';
+import { setSeriesMemoryBlock } from './lib/aiGeneration';
+import { buildSeriesMemory, seriesMemoryText } from './lib/studioFeatures';
 import type { SectionId, ProjectConfig, ProductionStage, GeneratedStory, Character, Location, Scene, Episode, AnimationPrompt, AudioScriptItem, VoiceSettings, ImageSlot, CharacterVoiceAssignment, ReferenceState, CreatorToolsState, ReferenceTranscript, ReferenceAnalysis, ReferenceBlueprint, ReferenceStyle } from './types';
 
 const PRODUCTION_STAGES: { id: SectionId; label: string }[] = [
@@ -112,6 +114,11 @@ function App({ userEmail }: AppProps) {
   const creatingRef = useRef(false);
 
   useEffect(() => { loadProviderChains().then(setProvidersState).catch(() => {}); }, []);
+  // Series memory auto-injection: keep generation prompts bound to approved continuity.
+  useEffect(() => {
+    const mem = creatorTools.seriesMemory ?? (story ? buildSeriesMemory(story, characters, episodes, locations) : null);
+    setSeriesMemoryBlock(mem ? seriesMemoryText(mem) : '');
+  }, [creatorTools.seriesMemory, story, characters, episodes, locations]);
 
   const stageStatuses = useMemo(() => {
     const map: Record<string, 'pending' | 'in-progress' | 'completed'> = {};

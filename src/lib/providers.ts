@@ -13,6 +13,10 @@ export const PROVIDERS: ProviderMeta[] = [
   { id: 'zai', name: 'Z.AI (GLM)', secretName: 'ZAI_API_KEY', defaultBaseUrl: 'https://api.z.ai/api/paas/v4', capabilities: ['text'], needsAccountId: false },
   { id: 'llm7', name: 'LLM7.io', secretName: 'LLM7_API_KEY', defaultBaseUrl: 'https://api.llm7.io', capabilities: ['text'], needsAccountId: false },
   { id: 'freellmapi', name: 'FREELLMAPI', secretName: 'FREELLMAPI_API_KEY', defaultBaseUrl: 'http://localhost:8787/v1', capabilities: ['text', 'image', 'audio'], needsAccountId: false },
+  { id: 'agnes', name: 'Agnes AI (free image)', secretName: 'AGNES_API_KEY', defaultBaseUrl: 'https://apihub.agnes-ai.com', capabilities: ['image'], needsAccountId: false },
+  { id: 'googletts', name: 'Google Cloud TTS (free tier, capped)', secretName: 'GOOGLE_TTS_API_KEY', defaultBaseUrl: 'https://texttospeech.googleapis.com', capabilities: ['audio'], needsAccountId: false },
+  { id: 'polly', name: 'Amazon Polly (free tier, capped; account ID = AWS region)', secretName: 'AWS_ACCESS_KEY_ID + AWS_SECRET_ACCESS_KEY', defaultBaseUrl: 'https://polly.us-east-1.amazonaws.com', capabilities: ['audio'], needsAccountId: true },
+  { id: 'kokoro', name: 'Kokoro TTS (self-hosted endpoint)', secretName: 'KOKORO_API_KEY (optional)', defaultBaseUrl: 'http://localhost:8880/v1', capabilities: ['audio'], needsAccountId: false },
 ];
 
 export const EMPTY_CHAINS: ProviderChains = { text: [], image: [], audio: [] };
@@ -51,6 +55,10 @@ export const MODEL_HINTS: Record<string, Partial<Record<Capability, string[]>>> 
     image: ['dall-e-3', 'flux-1-schnell'],
     audio: ['tts-1', 'auto'],
   },
+  agnes: { image: ['agnes-image-2.1-flash', 'agnes-image-2.0-flash'] },
+  googletts: { audio: ['en-US-Neural2-F', 'en-US-Neural2-D', 'en-US-Wavenet-F', 'en-GB-Neural2-B'] },
+  polly: { audio: ['Joanna', 'Matthew', 'Ruth', 'Stephen'] },
+  kokoro: { audio: ['kokoro', 'af_heart', 'am_adam'] },
 };
 
 export function modelPlaceholder(providerId: string, capability: Capability): string {
@@ -192,7 +200,7 @@ export async function runGeneration(opts: {
   aspectRatio?: string;
   images?: string[]; // base64 data URLs of approved reference images (image-to-image)
   temperature?: number;
-}): Promise<{ text?: string; imageData?: string; audioData?: string; mimeType?: string; providerId?: string; model?: string }> {
+}): Promise<{ text?: string; imageData?: string; audioData?: string; mimeType?: string; providerId?: string; model?: string; warnings?: string[] }> {
   if (!opts.state[opts.capability].some((e) => e.enabled)) {
     throw new Error(`No ${opts.capability} provider is enabled. Open Settings → Providers to configure one.`);
   }
@@ -206,6 +214,28 @@ export async function runGeneration(opts: {
     const MAX_REFERENCES_BYTES = 600_000;
     images = downscaled.filter((i) => i.length <= MAX_REFERENCES_BYTES);
     if (images.length === 0) images = undefined;
+  }
+  // Hard monthly character cap for billable free-tier TTS (below free allowance):
+  // Google Neural2/Chirp free = 1M chars/mo, Polly Neural free = 1M (12mo) / Standard 5M.
+  // Default cap 900k chars/month per provider, tracked locally; blocks before billing.
+  if (opts.capability === 'audio') {
+    const billable = opts.state.audio.filter((e) => e.enabled && (e.providerId === 'googletts' || e.providerId === 'polly'));
+    if (billable.length) {
+      try {
+        const key = 'studio-tts-char-usage';
+        const usage = JSON.parse(localStorage.getItem(key) ?? '{}');
+        const month = new Date().toISOString().slice(0, 7);
+        const cap = 900_000;
+        for (const e of billable) {
+          const used = usage[`${e.providerId}:${month}`] ?? 0;
+          if (used + (opts.prompt?.length ?? 0) > cap) {
+            throw new Error(`${e.providerId} monthly safety cap reached (${used}/${cap} chars). Blocked to prevent billing overage; use Gemini/Kokoro or wait for next month.`);
+          }
+        }
+        for (const e of billable) usage[`${e.providerId}:${month}`] = (usage[`${e.providerId}:${month}`] ?? 0) + (opts.prompt?.length ?? 0);
+        localStorage.setItem(key, JSON.stringify(usage));
+      } catch (e) { if (e instanceof Error && e.message.includes('safety cap')) throw e; }
+    }
   }
   const { data, error } = await supabase.functions.invoke('provider-proxy', {
     body: { action: 'generate', capability: opts.capability, prompt: opts.prompt, system: opts.system, voice: opts.voice, aspectRatio: opts.aspectRatio, images, temperature: opts.temperature },

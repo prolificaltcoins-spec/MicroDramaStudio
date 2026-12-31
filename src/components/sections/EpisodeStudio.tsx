@@ -16,7 +16,7 @@ interface Props {
 }
 
 export function EpisodeStudio({ stages, onNavigate, onBack, onApprove, onCreateProject, goDashboard }: Props) {
-  const { project, story, episodes, setEpisodes, updateEpisode, approvals, providersState, reference } = useProject();
+  const { project, story, episodes, setEpisodes, updateEpisode, approvals, providersState, reference, updateProjectConfig } = useProject();
   const [openId, setOpenId] = useState<string | null>(null);
   const [editId, setEditId] = useState<string | null>(null);
   const [draft, setDraft] = useState('');
@@ -100,6 +100,21 @@ export function EpisodeStudio({ stages, onNavigate, onBack, onApprove, onCreateP
         </StageHeader>
       </div>
 
+      <div className="flex flex-wrap items-center gap-3 mb-4 text-xs font-bold text-white/70">
+        <label className="flex items-center gap-2">Episodes
+          <input type="number" min={1} max={100} value={project.episodes} disabled={busy}
+            onChange={(e) => updateProjectConfig({ episodes: Math.max(1, Math.min(100, Number(e.target.value) || 1)) })}
+            className="w-20 bg-white/5 border border-white/10 rounded-lg px-2 py-1.5 text-white" /></label>
+        <label className="flex items-center gap-2">Minutes each
+          <input type="number" min={1} max={60} value={project.durationPerEpisode} disabled={busy}
+            onChange={(e) => updateProjectConfig({ durationPerEpisode: Math.max(1, Math.min(60, Number(e.target.value) || 1)) })}
+            className="w-20 bg-white/5 border border-white/10 rounded-lg px-2 py-1.5 text-white" /></label>
+        <label className="flex items-center gap-2">Scenes per episode
+          <input type="number" min={1} max={30} value={project.scenesPerEpisode ?? 6} disabled={busy}
+            onChange={(e) => updateProjectConfig({ scenesPerEpisode: Math.max(1, Math.min(30, Number(e.target.value) || 1)) })}
+            className="w-20 bg-white/5 border border-white/10 rounded-lg px-2 py-1.5 text-white" /></label>
+        <span className="text-white/40">Counts apply on next generation.</span>
+      </div>
       {usedAI && !aiError && !busy && (
         <div className="text-[10px] font-bold text-success flex items-center gap-1.5 mb-3">
           <Check size={12} /> Generated via AI provider
