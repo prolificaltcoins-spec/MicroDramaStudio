@@ -1,10 +1,10 @@
 import { useState } from 'react';
 import { Youtube, CheckCircle2, XCircle, RefreshCw, Loader2 } from 'lucide-react';
-import { testTranscriptProvider } from '@/lib/referenceStudio';
+import { testTranscriptProvider, EXPECTED_TRANSCRIPT_VERSION } from '@/lib/referenceStudio';
 
 export function TranscriptProviderSettings() {
   const [testing, setTesting] = useState(false);
-  const [result, setResult] = useState<{ ok: boolean; error?: string } | null>(null);
+  const [result, setResult] = useState<{ ok: boolean; error?: string; functionVersion?: string } | null>(null);
 
   const runTest = async () => {
     setTesting(true);
@@ -32,7 +32,7 @@ export function TranscriptProviderSettings() {
             <p className="text-sm font-bold text-white">FetchTranscript → Supadata (fallback)</p>
             <p className="text-xs text-secondary mt-1">
               Endpoint: <span className="text-white/70 font-mono">POST /youtube-transcript</span> (Supabase Edge Function) →
-              <span className="text-white/70 font-mono"> api.fetchtranscript.com → api.supadata.ai</span>
+              <span className="text-white/70 font-mono"> api.fetchtranscript.com → api.supadata.ai</span> · Function version: <span className="text-white/70 font-mono">{result?.functionVersion ?? EXPECTED_TRANSCRIPT_VERSION}</span>
             </p>
           </div>
           <span className="shrink-0 px-2.5 py-1 rounded-full text-[10px] font-black bg-primary/10 border border-primary/25 text-primary">

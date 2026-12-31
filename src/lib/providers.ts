@@ -103,12 +103,18 @@ export async function loadProviderChains(): Promise<ProviderChains> {
   const chains: ProviderChains = { text: [], image: [], audio: [] };
   for (const r of (data ?? []) as FallbackRow[]) {
     if (r.capability !== 'text' && r.capability !== 'image' && r.capability !== 'audio') continue;
+    const normalizedId = normalizeProviderId(r.provider_id, r.model_id);
+    // Migrate legacy/alias provider IDs in the database itself, so the
+    // edge function (which reads rows directly) sees canonical IDs too.
+    if (normalizedId !== r.provider_id) {
+      void supabase.from('fallback_entries').update({ provider_id: normalizedId }).eq('id', r.id);
+    }
     chains[r.capability].push({
       id: r.id,
       capability: r.capability,
-      providerId: normalizeProviderId(r.provider_id, r.model_id),
+      providerId: normalizedId,
       modelId: r.model_id,
-      baseUrl: r.base_url ?? defaultBaseUrl(r.provider_id),
+      baseUrl: r.base_url ?? defaultBaseUrl(normalizedId),
       accountId: r.account_id ?? '',
       enabled: r.enabled,
     });
@@ -181,9 +187,12 @@ export async function testChainEntry(entry: ChainEntry): Promise<TestResult> {
       return { ok: false, error: 'No response received from the edge function.' };
     }
     if (data.ok === false || data.error) {
+      const stale = data.functionVersion !== EXPECTED_PROXY_VERSION
+        ? ` [Deployed provider-proxy is ${data.functionVersion ?? 'an old version without a version marker'}; expected ${EXPECTED_PROXY_VERSION}. Publish in Bolt so edge functions redeploy.]`
+        : '';
       return {
         ok: false,
-        error: sanitize(data.error ?? 'Test failed'),
+        error: sanitize(data.error ?? 'Test failed') + stale,
         httpStatus: data.httpStatus,
         attempts: data.attempts,
       };
@@ -195,8 +204,11 @@ export async function testChainEntry(entry: ChainEntry): Promise<TestResult> {
 }
 
 /** Shape of the edge function response for test actions. */
+export const EXPECTED_PROXY_VERSION = 'provider-proxy-v3-agnes';
+
 interface TestResponse {
   ok: boolean;
+  functionVersion?: string;
   error?: string;
   model?: string;
   httpStatus?: number;

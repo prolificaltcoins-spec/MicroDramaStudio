@@ -790,8 +790,9 @@ function configFor(t: EntryTarget, capability: string): ProviderConfig {
 
 // ---------- Chain execution ----------
 
+export const FUNCTION_VERSION = "provider-proxy-v3-agnes";
 function jsonRes(payload: Record<string, unknown>, status = 200): Response {
-  return new Response(JSON.stringify(payload), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
+  return new Response(JSON.stringify({ functionVersion: FUNCTION_VERSION, ...payload }), { status, headers: { ...corsHeaders, "Content-Type": "application/json" } });
 }
 
 /** For test actions: always return HTTP 200 with ok:false + structured error so the
@@ -826,10 +827,17 @@ Deno.serve(async (req: Request) => {
 
     let candidates: EntryTarget[];
     if (isTest) {
-      if (!body.entry?.provider_id || !body.entry?.model_id) {
+      const rawEntry = (body.entry ?? {}) as unknown as Record<string, unknown>;
+      const entry: EntryTarget = {
+        provider_id: String(rawEntry.provider_id ?? rawEntry.providerId ?? ""),
+        model_id: String(rawEntry.model_id ?? rawEntry.modelId ?? ""),
+        base_url: (rawEntry.base_url ?? rawEntry.baseUrl ?? null) as string | null,
+        account_id: (rawEntry.account_id ?? rawEntry.accountId ?? null) as string | null,
+      };
+      if (!entry.provider_id || !entry.model_id) {
         return testFail("Test needs a provider ID and a model ID. Fill in both fields in the provider row.");
       }
-      candidates = [body.entry];
+      candidates = [entry];
     } else {
       const { data, error } = await supabase
         .from("fallback_entries")

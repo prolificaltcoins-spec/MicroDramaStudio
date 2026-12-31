@@ -41,9 +41,10 @@ export async function fetchYouTubeTranscript(videoUrl: string): Promise<Transcri
   }
 }
 
-export async function testTranscriptProvider(): Promise<{ ok: boolean; error?: string }> {
+export const EXPECTED_TRANSCRIPT_VERSION = 'transcript-v2-fetchtranscript-supadata';
+export async function testTranscriptProvider(): Promise<{ ok: boolean; error?: string; functionVersion?: string }> {
   try {
-    const { data, error } = await supabase.functions.invoke<{ ok: boolean; error?: string }>('youtube-transcript', {
+    const { data, error } = await supabase.functions.invoke<{ ok: boolean; error?: string; functionVersion?: string }>('youtube-transcript', {
       body: { action: 'test' },
     });
     if (error) {
@@ -56,7 +57,10 @@ export async function testTranscriptProvider(): Promise<{ ok: boolean; error?: s
       }
       return { ok: false, error: raw?.message ?? 'Test failed' };
     }
-    return { ok: data?.ok ?? false, error: data?.error };
+    const stale = data?.functionVersion !== EXPECTED_TRANSCRIPT_VERSION
+      ? `Deployed youtube-transcript function is ${data?.functionVersion ?? 'an old version (no version marker)'}; expected ${EXPECTED_TRANSCRIPT_VERSION}. Publish in Bolt so edge functions redeploy.`
+      : undefined;
+    return { ok: (data?.ok ?? false) && !stale, error: stale ?? data?.error, functionVersion: data?.functionVersion };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
   }
