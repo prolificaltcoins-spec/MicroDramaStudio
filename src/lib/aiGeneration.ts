@@ -807,10 +807,8 @@ export async function aiGenerateAnimationPrompts(
         status: textValue(ap?.status, 'draft') as AnimationPrompt['status'],
       });
     });
-    if (prompts.length < batchScenes.length) {
-      throw new Error(`The AI returned prompts for ${prompts.length} of ${batchScenes.length} scenes in this batch. Please retry.`);
-    }
-    return prompts;
+    if (prompts.length === 0) throw new Error('The AI returned no usable animation prompts. Please retry.');
+    return prompts; // partial batches topped up per missing scene by caller
   };
 
   try {
@@ -841,6 +839,12 @@ export async function aiGenerateAnimationPrompts(
         validate: (v) => validateBatch(v, batchScenes),
       });
       allPrompts.push(...batch.data);
+      const covered = new Set(batch.data.map((ap) => ap.sceneId));
+      for (const sc of batchScenes.filter((x) => !covered.has(x.id))) {
+        const single = await aiGenerateAnimationPromptForScene(sc, locations.find((l) => l.id === sc.locationId), state, characters, reference, sceneImages[sc.id], project);
+        if (!single.usedAI || !single.data?.prompt) throw new Error(`Animation prompt missing for EP${sc.episodeNumber} SC${sc.sceneNumber}: ${single.error ?? 'unknown error'}`);
+        allPrompts.push(single.data);
+      }
       providerId = batch.providerId ?? providerId;
       model = batch.model ?? model;
     }
