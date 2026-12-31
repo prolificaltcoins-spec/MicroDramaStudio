@@ -496,10 +496,13 @@ function topLevelArray(value: unknown, label: string): Record<string, unknown>[]
 export function readableProfile(value: unknown): string {
   if (typeof value === 'string') {
     const t = value.trim();
-    if (t.startsWith('{')) { try { return readableProfile(JSON.parse(t)); } catch { return value; } }
+    if (t.startsWith('{') || t.startsWith('[')) { try { return readableProfile(JSON.parse(t)); } catch { return value; } }
     return value;
   }
-  if (value && typeof value === 'object' && !Array.isArray(value)) {
+  if (Array.isArray(value)) {
+    return value.map((v) => readableProfile(v)).filter(Boolean).join('\n');
+  }
+  if (value && typeof value === 'object') {
     return Object.entries(value as Record<string, unknown>)
       .filter(([, v]) => v !== null && v !== undefined && String(v).trim())
       .map(([k, v]) => `${k.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase())}: ${Array.isArray(v) ? v.join(', ') : readableProfile(v)}`)
@@ -642,12 +645,12 @@ export async function aiGenerateCharacters(
         name: textValue(ch.name, `Character ${i + 1}`),
         role: textValue(ch.role, 'Supporting'),
         age: textValue(ch.age),
-        description: textValue(ch.description),
-        personality: textValue(ch.personality),
-        appearance: textValue(ch.appearance),
-        background: textValue(ch.background),
-        relationships: textValue(ch.relationships),
-        voiceStyle: textValue(ch.voiceStyle),
+        description: readableProfile(ch.description),
+        personality: readableProfile(ch.personality),
+        appearance: readableProfile(ch.appearance),
+        background: readableProfile(ch.background),
+        relationships: readableProfile(ch.relationships),
+        voiceStyle: readableProfile(ch.voiceStyle),
         voicePrompt: textValue(ch.voicePrompt),
       }));
       if (characters.length === 0) throw new Error('The AI response contained no complete character objects. Please retry.');

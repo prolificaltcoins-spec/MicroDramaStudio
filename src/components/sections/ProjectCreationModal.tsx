@@ -450,7 +450,7 @@ function Stepper({ value, onChange, suffix }: { value: number; onChange: (v: num
       </button>
       <input type="number" min={1} value={value} aria-label="Custom count"
         onChange={(e) => { const v = parseInt(e.target.value, 10); if (!Number.isNaN(v)) onChange(v); }}
-        className="w-14 bg-transparent text-center text-xs font-bold text-white tabular-nums focus:outline-none" />
+        className="w-24 min-w-[6rem] px-2 bg-transparent text-center text-xs font-bold text-white tabular-nums focus:outline-none" />
       {suffix ? <span className="text-[10px] text-muted pr-1">{suffix}</span> : null}
       <button
         onClick={() => onChange(value + 1)}

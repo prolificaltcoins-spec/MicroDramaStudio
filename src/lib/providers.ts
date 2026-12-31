@@ -77,6 +77,19 @@ interface FallbackRow {
   account_id: string | null;
 }
 
+const PROVIDER_ALIASES: Record<string, string> = {
+  'agnes-ai': 'agnes', agnesai: 'agnes', 'agnes ai': 'agnes',
+  'google-ai-studio': 'gemini', 'cloudflare-workers-ai': 'cloudflare',
+  'z.ai': 'zai', 'z-ai': 'zai', 'google-cloud-tts': 'googletts', 'amazon-polly': 'polly',
+};
+export function normalizeProviderId(raw: string, modelId = ''): string {
+  const id = (raw ?? '').trim().toLowerCase().replace(/_/g, '-');
+  if (PROVIDER_ALIASES[id]) return PROVIDER_ALIASES[id];
+  if (PROVIDERS.some((p) => p.id === id)) return id;
+  if (modelId.toLowerCase().startsWith('agnes-')) return 'agnes';
+  return id;
+}
+
 export function defaultBaseUrl(providerId: string): string {
   return PROVIDERS.find((p) => p.id === providerId)?.defaultBaseUrl ?? '';
 }
@@ -93,7 +106,7 @@ export async function loadProviderChains(): Promise<ProviderChains> {
     chains[r.capability].push({
       id: r.id,
       capability: r.capability,
-      providerId: r.provider_id,
+      providerId: normalizeProviderId(r.provider_id, r.model_id),
       modelId: r.model_id,
       baseUrl: r.base_url ?? defaultBaseUrl(r.provider_id),
       accountId: r.account_id ?? '',
@@ -123,7 +136,7 @@ export async function saveProviderChain(capability: Capability, entries: ChainEn
       entries.map((e, index) => ({
         id: e.id,
         capability,
-        provider_id: e.providerId,
+        provider_id: normalizeProviderId(e.providerId, e.modelId),
         model_id: e.modelId,
         enabled: e.enabled,
         is_primary: index === 0,
@@ -150,7 +163,7 @@ export async function testChainEntry(entry: ChainEntry): Promise<TestResult> {
         capability: entry.capability,
         prompt,
         entry: {
-          provider_id: entry.providerId,
+          provider_id: normalizeProviderId(entry.providerId, entry.modelId),
           model_id: entry.modelId,
           base_url: entry.baseUrl || null,
           account_id: entry.accountId || null,
