@@ -175,13 +175,6 @@ export function AnimationPrompts({ stages, onNavigate, onBack, onApprove, onCrea
                 </button>
                 {open && (
                   <div className="px-5 pb-5 border-t border-white/5 pt-4 space-y-3">
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                      <Pair label="Camera Movement" value={ap.cameraMovement} />
-                      <Pair label="Subject Movement" value={ap.subjectMovement} />
-                      <Pair label="Environmental Movement" value={ap.environmentalMovement} />
-                      <Pair label="Lighting Behaviour" value={ap.lightingBehaviour} />
-                    </div>
-                    <Pair label="Continuity" value={ap.continuity} />
                     <textarea
                       value={ap.prompt}
                       onChange={(e) => updateAnimationPrompt(ap.id, { prompt: e.target.value })}
@@ -199,10 +192,6 @@ export function AnimationPrompts({ stages, onNavigate, onBack, onApprove, onCrea
                         <Download size={12} /> Download Prompt
                       </button>
                     </div>
-                    <PromptInspector
-                      label="Exportable Animation Prompt"
-                      prompt={exportAnimationPrompt(ap, providersState?.image)}
-                    />
                   </div>
                 )}
               </div>

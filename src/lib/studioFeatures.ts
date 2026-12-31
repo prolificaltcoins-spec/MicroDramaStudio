@@ -34,6 +34,7 @@ export function buildShotList(
         dialogueLines: audioScripts.filter((a) => a.episodeNumber === episodeNumber && a.sceneLabel.includes(`SC${s.sceneNumber}`)).length,
         hasImage: !!s.imageSlot?.imageData,
         hasAnimationPrompt: animationPrompts.some((a) => a.sceneId === s.id),
+        prompt: animationPrompts.find((a) => a.sceneId === s.id)?.prompt ?? s.visualDescription ?? s.action,
       };
     });
 }

@@ -275,6 +275,7 @@ function sceneSystemPrompt(
     `cameraAngle is motivated by the drama (power, intimacy, isolation, scale) — name the shot and why it serves the scene\'s emotional beat.`,
     `Scenes chain causally within an episode and respect each location\'s timeOfDay/weather continuity across consecutive scenes.`,
     `Scenes must follow the approved story\'s conflict and twist — never contradict the approved narrative.`,
+    `USER INSTRUCTIONS (binding, highest priority): premise: ${project.premise || '(none)'}; hook: ${project.hook || '(none)'}. Every scene must honour who is present (characterIds only from the approved cast), where they are (locationId only from approved locations), what happens (action), and how it ends (outcome in action/purpose). Never substitute different people, places or endings. If an instruction conflicts with a generic template, the instruction wins.`, 
     ...(targetScenes ? [
       `SCENE COUNT (binding): Each episode MUST have exactly ${targetScenes} scenes. Do not generate fewer or more. This is a hard requirement, not a suggestion.`,
     ] : []),
@@ -968,32 +969,38 @@ export async function aiGenerateAudioScripts(
 ): Promise<AIResult<AudioScriptItem[]>> {
   const isRecap = project.format === 'recap';
   if (isRecap) {
-    // Recap Drama: the approved script (story.fullStory) is read EXACTLY as
-    // written. No LLM rewrite, no added dialogue. Chunk into speakable items
-    // at sentence boundaries only; concatenated text equals the approved text.
+    // Revised recap narration: generated as a DRAFT script shown to Marie for
+    // approval/editing before any voice is rendered. Voice then reads the
+    // approved items exactly. No silent template fallback.
     const approved = (story.fullStory || '').trim();
-    if (!approved) throw new Error('No approved recap script found. Approve the story first; recap audio reads it exactly as written.');
-    const sentences = approved.match(/[^.!?]+[.!?]+["']?|[^.!?]+$/g) ?? [approved];
-    const chunks: string[] = [];
-    let current = '';
-    for (const sentence of sentences) {
-      const piece = sentence.trim();
-      if (!piece) continue;
-      if (current && (current + ' ' + piece).length > 600) { chunks.push(current); current = piece; }
-      else current = current ? current + ' ' + piece : piece;
+    if (!approved) return { data: [], usedAI: false, error: 'No approved story found. Approve the story first; recap narration is written from it.' };
+    try {
+      const result = await runGeneration({
+        state: requireTextProvider(state), capability: 'text',
+        system: 'You are a viral movie-recap narrator. Return only the narration script as plain text, no headings, no dialogue labels.',
+        prompt: [
+          'Rewrite the approved story below as a fast, specific recap narration script for a vertical micro-drama.',
+          'FIRST THREE SECONDS: lead with the single most compelling event, conflict or surprise — mid-crisis, no introduction, no scene-setting, no "this is the story of".',
+          'Then rewind and race through the main story: short punchy sentences, vivid verbs, named stakes, every reveal landed hard, cliffhanger ending.',
+          'Cut filler, slow transitions and ordinary scene-by-scene description. Narrator only, no character dialogue. Do not invent events, characters or endings not in the approved story.',
+          `Approved story:\n${approved}`,
+        ].join('\n\n'),
+      });
+      const script = (result.text ?? '').trim();
+      if (!script) return { data: [], usedAI: false, error: 'The text provider returned an empty recap script. Please retry.' };
+      const sentences = script.match(/[^.!?]+[.!?]+["']?|[^.!?]+$/g) ?? [script];
+      const chunks: string[] = []; let current = '';
+      for (const sentence of sentences) {
+        const piece = sentence.trim(); if (!piece) continue;
+        if (current && (current + ' ' + piece).length > 600) { chunks.push(current); current = piece; }
+        else current = current ? current + ' ' + piece : piece;
+      }
+      if (current) chunks.push(current);
+      const ts0 = Date.now();
+      return { data: chunks.map((text, i) => ({ id: `au-recap-${ts0}-${i}`, sceneLabel: `Recap · Part ${i + 1} of ${chunks.length}`, text, status: 'draft' as AudioScriptItem['status'], episodeNumber: 1 })), usedAI: true, providerId: result.providerId, model: result.model };
+    } catch (e) {
+      return { data: [], usedAI: false, error: e instanceof Error ? e.message : String(e) };
     }
-    if (current) chunks.push(current);
-    const ts0 = Date.now();
-    return {
-      data: chunks.map((text, i) => ({
-        id: `au-recap-${ts0}-${i}`,
-        sceneLabel: `Recap · Part ${i + 1} of ${chunks.length}`,
-        text,
-        status: 'draft' as AudioScriptItem['status'],
-        episodeNumber: 1,
-      })),
-      usedAI: false,
-    };
   }
   const system = audioSystemPrompt(project, story, characters, episodes, scenes, reference ?? null);
   const validCharIds = new Set(characters.map((c) => c.id));

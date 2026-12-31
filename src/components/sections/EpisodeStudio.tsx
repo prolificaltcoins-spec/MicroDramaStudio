@@ -165,8 +165,6 @@ export function EpisodeStudio({ stages, onNavigate, onBack, onApprove, onCreateP
                         </button>
                       </div>
                     )}
-                    <Section label="Developments" items={ep.developments} />
-                    <Section label="Scene Plan" items={ep.scenePlan} />
                     <button onClick={() => void regenerateOne(ep.id)} disabled={busy} className="flex items-center gap-1.5 text-xs font-bold text-primary hover:text-white transition-colors">
                       <RefreshCw size={12} /> Regenerate this episode
                     </button>

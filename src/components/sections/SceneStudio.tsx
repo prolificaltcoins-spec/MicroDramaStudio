@@ -187,13 +187,10 @@ export function SceneStudio({ stages, onNavigate, onBack, onApprove, onCreatePro
                   {open && (
                     <div className="px-5 pb-5 border-t border-white/5 pt-4 space-y-3">
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-                        <Pair label="Purpose" value={sc.purpose} />
                         <Pair label="Location" value={loc ? `${loc.name} — ${loc.timeOfDay}` : '—'} />
                         <Pair label="Characters" value={names.join(', ') || '—'} />
-                        <Pair label="Mood" value={sc.mood} />
                       </div>
                       <Pair label="Action" value={sc.action} />
-                      <Pair label="Visual Description" value={sc.visualDescription} />
                       <div className="flex flex-wrap gap-2">
                         <button onClick={() => void regenerateScene(sc.id)} disabled={busy} className="inline-flex items-center justify-center gap-2 shrink-0 whitespace-nowrap h-8 px-3 rounded-md bg-white/[0.05] border border-white/[0.08] text-xs font-bold text-white/70 hover:text-white hover:bg-white/[0.09] hover:border-white/15 transition-all">
                           <RefreshCw size={12} /> Regenerate
@@ -214,7 +211,7 @@ export function SceneStudio({ stages, onNavigate, onBack, onApprove, onCreatePro
                           </div>
                         </div>
                       )}
-                      {sc.imageSlot && !sc.imageSlot.imageData && (
+                      {sc.imageSlot && !sc.imageSlot.imageData && !sc.imageSlot.error && (
                         <div className="text-[10px] font-bold text-success flex items-center gap-1.5"><Check size={11} /> Image queued from prompt ({new Date(sc.imageSlot.queuedAt).toLocaleTimeString()})</div>
                       )}
                       {sc.imageSlot?.warning && (
@@ -223,15 +220,7 @@ export function SceneStudio({ stages, onNavigate, onBack, onApprove, onCreatePro
                       {sc.imageSlot?.error && (
                         <div className="text-[10px] font-bold text-warning flex items-center gap-1.5"><AlertCircle size={11} /> {sc.imageSlot.error}</div>
                       )}
-                      <PromptInspector
-                        label="Exportable Prompt"
-                        prompt={exportSceneImagePrompt(
-                          project, sc, loc, names,
-                          buildSceneContinuity(characters, locations, sc, sc.imageSlot?.imageData, reference).text,
-                          imagePrompts[sc.id] || undefined,
-                          providersState?.image,
-                        )}
-                      />
+                      {sc.imageSlot?.error && (<button onClick={() => genImage(sc.id)} className="text-xs font-bold text-primary underline">Retry image generation</button>)}
                     </div>
                   )}
                 </div>

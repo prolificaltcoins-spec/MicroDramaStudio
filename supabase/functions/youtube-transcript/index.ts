@@ -33,10 +33,9 @@ function jsonRes(payload: Record<string, unknown>, status = 200): Response {
 
 function extractVideoId(url: string): string | null {
   const patterns = [
-    /(?:youtube\.com\/watch\?v=)([a-zA-Z0-9_-]{11})/,
+    /[?&]v=([a-zA-Z0-9_-]{11})/,
     /(?:youtu\.be\/)([a-zA-Z0-9_-]{11})/,
-    /(?:youtube\.com\/embed\/)([a-zA-Z0-9_-]{11})/,
-    /(?:youtube\.com\/shorts\/)([a-zA-Z0-9_-]{11})/,
+    /(?:youtube(?:-nocookie)?\.com\/(?:embed|shorts|live|v)\/)([a-zA-Z0-9_-]{11})/,
   ];
   for (const p of patterns) {
     const match = url.match(p);
@@ -95,10 +94,10 @@ Deno.serve(async (req: Request) => {
     if (!body.videoUrl) return jsonRes({ error: "A YouTube URL or video ID is required." }, 400);
 
     const videoId = extractVideoId(body.videoUrl);
-    if (!videoId) return jsonRes({ error: "Could not extract a valid YouTube video ID from that URL." }, 422);
+    if (!videoId) return jsonRes({ error: "Could not extract a valid YouTube video ID from that URL. Paste a watch, shorts, live or youtu.be link — or paste the transcript instead. Nothing was invented from the video." }, 422);
 
     const params = new URLSearchParams({
-      video_url: body.videoUrl,
+      video_url: `https://www.youtube.com/watch?v=${videoId}`,
       format: "text",
       include_timestamp: "false",
       send_metadata: "true",

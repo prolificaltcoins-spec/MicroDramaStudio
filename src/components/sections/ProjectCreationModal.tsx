@@ -448,9 +448,10 @@ function Stepper({ value, onChange, suffix }: { value: number; onChange: (v: num
       >
         <Minus size={12} />
       </button>
-      <div className="w-12 text-center text-xs font-bold text-white tabular-nums">
-        {value}{suffix ? <span className="text-[10px] text-muted ml-0.5">{suffix}</span> : null}
-      </div>
+      <input type="number" min={1} value={value} aria-label="Custom count"
+        onChange={(e) => { const v = parseInt(e.target.value, 10); if (!Number.isNaN(v)) onChange(v); }}
+        className="w-14 bg-transparent text-center text-xs font-bold text-white tabular-nums focus:outline-none" />
+      {suffix ? <span className="text-[10px] text-muted pr-1">{suffix}</span> : null}
       <button
         onClick={() => onChange(value + 1)}
         className="w-8 h-8 flex items-center justify-center text-white/50 hover:text-white hover:bg-white/[0.08] transition-colors"

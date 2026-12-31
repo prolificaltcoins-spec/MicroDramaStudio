@@ -30,6 +30,8 @@ export function ImageStudio({ stages, onNavigate, onBack, onApprove, onCreatePro
   const [promptError, setPromptError] = useState<string | null>(null);
 
   const imageAI = isAIAvailable(providersState, 'image');
+  const firstImageProvider = providersState?.image.find((e) => e.enabled)?.providerId;
+  const referenceCapable = firstImageProvider === 'gemini' || firstImageProvider === 'agnes';
 
   if (!project) return <NoProjectState onCreateProject={onCreateProject} onGoDashboard={goDashboard} />;
   if (!story) return <MissingStory onBack={onBack} />;
@@ -105,7 +107,7 @@ export function ImageStudio({ stages, onNavigate, onBack, onApprove, onCreatePro
       <div className="mt-6">
         <StageHeader
           title="Image Studio"
-          subtitle="Create, edit and render one distinct image per scene"
+          subtitle="Receives approved scenes, characters and locations from Scene Studio; renders one image per scene for Animation Prompts"
           onBack={onBack}
           backLabel="Back"
           onApprove={scenes.length > 0 ? onApprove : undefined}
@@ -155,6 +157,7 @@ export function ImageStudio({ stages, onNavigate, onBack, onApprove, onCreatePro
                       rows={4}
                       className="w-full bg-white/5 border border-white/10 rounded-xl px-4 py-3 text-white text-xs leading-relaxed focus:outline-none focus:border-primary/50 transition-colors resize-none"
                     />
+                    {!referenceCapable && <p className="text-[11px] font-bold text-warning flex items-center gap-1.5"><AlertCircle size={11} /> Warning: your first image provider ({firstImageProvider ?? 'none'}) cannot use approved character/location reference images — consistency will rely on text only. Put Gemini or Agnes first in Settings for reference-based consistency.</p>}
                     <div className="flex flex-wrap gap-2">
                       <button onClick={() => regenerateOne(sc.id)} className="inline-flex items-center justify-center gap-2 shrink-0 whitespace-nowrap h-8 px-3 rounded-md bg-white/[0.05] border border-white/[0.08] text-xs font-bold text-white/70 hover:text-white hover:bg-white/[0.09] hover:border-white/15 transition-all">
                         <RefreshCw size={12} /> Regenerate Prompt
@@ -181,18 +184,9 @@ export function ImageStudio({ stages, onNavigate, onBack, onApprove, onCreatePro
                       </div>
                     )}
                     {imgErrors[sc.id] && (
-                      <div className="text-[10px] font-bold text-warning flex items-center gap-1.5"><AlertCircle size={11} /> {imgErrors[sc.id]}</div>
+                      <div className="space-y-1"><div className="text-[10px] font-bold text-warning flex items-center gap-1.5"><AlertCircle size={11} /> {imgErrors[sc.id]}</div>
+                      <button onClick={() => renderImage(sc.id)} className="text-xs font-bold text-primary underline">Retry image generation</button></div>
                     )}
-                    <PromptInspector
-                      label="Exportable Prompt"
-                      prompt={exportSceneImagePrompt(
-                        project, sc, locations.find((l) => l.id === sc.locationId),
-                        sc.characterIds.map((id) => characters.find((c) => c.id === id)?.name).filter(Boolean) as string[],
-                        buildSceneContinuity(characters, locations, sc, sc.imageSlot?.imageData, reference).text,
-                        imagePrompts[sc.id] || undefined,
-                        providersState?.image,
-                      )}
-                    />
                   </div>
                 )}
               </div>

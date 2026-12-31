@@ -178,20 +178,13 @@ export function CharacterStudio({ stages, onNavigate, onBack, onApprove, onCreat
                         </div>
                       </div>
                     )}
-                    {ch.imageSlot && !ch.imageSlot.imageData && (
+                    {ch.imageSlot && !ch.imageSlot.imageData && !ch.imageSlot.error && (
                       <div className="text-[10px] font-bold text-success flex items-center gap-1.5"><Check size={11} /> Image queued from prompt ({new Date(ch.imageSlot.queuedAt).toLocaleTimeString()})</div>
                     )}
                     {ch.imageSlot?.error && (
                       <div className="text-[10px] font-bold text-warning flex items-center gap-1.5"><AlertCircle size={11} /> {ch.imageSlot.error}</div>
                     )}
-                    <PromptInspector
-                      label="Exportable Prompt"
-                      prompt={exportCharacterImagePrompt(
-                        project, ch,
-                        ch.appearance ? `Locked identity: ${ch.appearance}. Wardrobe and distinguishing features must match exactly.` : '',
-                        providersState?.image,
-                      )}
-                    />
+                    {ch.imageSlot?.error && (<button onClick={() => genImage(ch.id)} className="text-xs font-bold text-primary underline">Retry image generation</button>)}
                   </div>
                 )}
               </div>

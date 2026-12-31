@@ -341,6 +341,10 @@ export function AudioPrompts({ stages, onNavigate, onBack, onApprove, onCreatePr
             </Button>
           </StageHeader>
 
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-2 text-[11px] font-bold text-white/70">
+            {['1 · Select voice','2 · Generate script','3 · Approve script','4 · Render & play','5 · Download episode'].map((t) => <div key={t} className="rounded-lg border border-white/[0.07] bg-white/[0.02] px-3 py-2">{t}</div>)}
+          </div>
+          {isRecap && audioScripts.length > 0 && <p className="text-xs text-secondary">Review the revised recap script below and edit/approve it before rendering voice — the voice reads exactly these approved lines.</p>}
           {audioScripts.length > 0 && (
             <div className="flex flex-col gap-4 rounded-2xl border border-white/[0.06] bg-white/[0.015] px-5 py-4 md:flex-row md:items-center md:justify-between">
               <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-secondary">
@@ -439,11 +443,6 @@ export function AudioPrompts({ stages, onNavigate, onBack, onApprove, onCreatePr
               )}
               {selectedItems.length > 0 && (
                 <div className="mt-4">
-                  <PromptInspector
-                    label="Exportable Episode Script"
-                    prompt={exportAudioScriptSet(selectedItems, voiceSettings, providersState?.audio)}
-                    defaultOpen={false}
-                  />
                 </div>
               )}
             </div>

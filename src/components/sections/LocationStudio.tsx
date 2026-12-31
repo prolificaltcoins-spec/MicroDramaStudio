@@ -161,21 +161,6 @@ export function LocationStudio({ stages, onNavigate, onBack, onApprove, onCreate
                 {open && (
                   <div className="px-5 pb-5 border-t border-white/5 pt-4 space-y-4">
                     <Pair label="Description" value={loc.description} />
-                    <Pair label="Purpose" value={loc.purpose} />
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                      <Pair label="Atmosphere" value={loc.atmosphere} />
-                      <Pair label="Architecture" value={loc.architecture} />
-                      <Pair label="Visual Details" value={loc.visualDetails} />
-                      <Pair label="Story Relevance" value={loc.storyRelevance} />
-                    </div>
-                    <div className="rounded-xl bg-white/[0.03] border border-white/5 p-3">
-                      <div className="text-[10px] font-black text-secondary uppercase tracking-wider mb-1.5">Relevant Story Scenes</div>
-                      <div className="flex flex-wrap gap-1.5">
-                        {loc.relevantStoryScenes.map((s, i) => (
-                          <span key={i} className="px-2.5 py-1 rounded-lg bg-primary/10 border border-primary/20 text-[10px] font-bold text-primary">{s}</span>
-                        ))}
-                      </div>
-                    </div>
                     <div className="flex flex-wrap gap-2">
                       <button onClick={() => void regenerateLocation(loc.id)} disabled={busy} className="inline-flex items-center justify-center gap-2 shrink-0 whitespace-nowrap h-8 px-3 rounded-md bg-white/[0.05] border border-white/[0.08] text-xs font-bold text-white/70 hover:text-white hover:bg-white/[0.09] hover:border-white/15 transition-all">
                         <RefreshCw size={12} /> Regenerate
@@ -196,20 +181,13 @@ export function LocationStudio({ stages, onNavigate, onBack, onApprove, onCreate
                         </div>
                       </div>
                     )}
-                    {loc.imageSlot && !loc.imageSlot.imageData && (
+                    {loc.imageSlot && !loc.imageSlot.imageData && !loc.imageSlot.error && (
                       <div className="text-[10px] font-bold text-success flex items-center gap-1.5"><Check size={11} /> Image queued from prompt ({new Date(loc.imageSlot.queuedAt).toLocaleTimeString()})</div>
                     )}
                     {loc.imageSlot?.error && (
                       <div className="text-[10px] font-bold text-warning flex items-center gap-1.5"><AlertCircle size={11} /> {loc.imageSlot.error}</div>
                     )}
-                    <PromptInspector
-                      label="Exportable Prompt"
-                      prompt={exportLocationImagePrompt(
-                        project, loc,
-                        loc.architecture ? `Locked location: ${loc.name} — ${loc.architecture}, ${loc.visualDetails}, ${loc.timeOfDay}.` : '',
-                        providersState?.image,
-                      )}
-                    />
+                      {loc.imageSlot?.error && (<button onClick={() => genImage(loc.id)} className="text-xs font-bold text-primary underline">Retry image generation</button>)}
                   </div>
                 )}
               </div>

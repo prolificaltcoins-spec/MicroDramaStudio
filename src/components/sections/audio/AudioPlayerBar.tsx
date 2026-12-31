@@ -1,6 +1,6 @@
 import { Pause, Play, Square, Download } from 'lucide-react';
 import { type MutableRefObject } from 'react';
-import { formatDuration } from '@/lib/audioExport';
+import { formatDuration, playableAudio } from '@/lib/audioExport';
 import type { AudioScriptItem } from '@/types';
 
 export interface AudioPlayerBarProps {
@@ -29,7 +29,7 @@ export function AudioPlayerBar(props: AudioPlayerBarProps) {
   return (
     <div className="sticky bottom-0 z-30 border-t border-white/10 bg-app-panel/95 backdrop-blur-xl">
       <audio ref={audioRef}
-        src={item.audioData ? `data:${item.audioMimeType ?? 'audio/mp3'};base64,${item.audioData}` : undefined}
+        src={item.audioData ? (() => { const p = playableAudio(item.audioData, item.audioMimeType ?? 'audio/mp3'); return `data:${p.mimeType};base64,${p.base64}`; })() : undefined}
         onTimeUpdate={onTimeUpdate} onLoadedMetadata={onLoadedMetadata} onEnded={onEnded}
         autoPlay className="hidden" />
 
