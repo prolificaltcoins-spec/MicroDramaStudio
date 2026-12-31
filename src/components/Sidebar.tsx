@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, BookOpen, Film, Users, MapPin, Clapperboard,
-  Image as ImageIcon, Video, AudioLines, GalleryHorizontalEnd, Settings, MonitorPlay, Wrench,
+  Image as ImageIcon, Video, AudioLines, GalleryHorizontalEnd, Settings, MonitorPlay, Wrench, Clapperboard as RenderIcon,
 } from 'lucide-react';
 import type { SectionId } from '../types';
 
@@ -24,6 +24,7 @@ const ALL_NAV: { id: SectionId; icon: React.ElementType; label: string }[] = [
   { id: 'audio', icon: AudioLines, label: 'Audio' },
   {
     id: 'gallery', icon: GalleryHorizontalEnd, label: 'Gallery' },
+  { id: 'render', icon: RenderIcon, label: 'Render Studio' },
   { id: 'tools', icon: Wrench, label: 'Creator Tools' },
 ];
 
