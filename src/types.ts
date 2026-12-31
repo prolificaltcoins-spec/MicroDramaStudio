@@ -10,6 +10,7 @@ export type SectionId =
   | 'animation'
   | 'audio'
   | 'gallery'
+  | 'render'
   | 'tools';
 
 export type ReferenceStyle = 'recap' | 'dialogue';

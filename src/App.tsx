@@ -15,6 +15,7 @@ import { AnimationPrompts } from './components/sections/AnimationPrompts';
 import { AudioPrompts } from './components/sections/AudioPrompts';
 import { Gallery } from './components/sections/Gallery';
 import { CreatorTools } from './components/sections/CreatorTools';
+import { RenderStudio } from './components/sections/RenderStudio';
 import { ReferenceMovieStudio } from './components/sections/ReferenceMovieStudio';
 import { ProjectContext } from './lib/projectContext';
 import { createProject, saveProject, deleteProject as dbDeleteProject, type ProjectData, type SaveStatus } from './lib/db';
@@ -513,6 +514,8 @@ function App({ userEmail }: AppProps) {
         return <AudioPrompts stages={stages} onNavigate={handleNavigate} onBack={goBack} onApprove={() => approveStage('audio')} {...createProps} />;
       case 'gallery':
         return <Gallery />;
+      case 'render':
+        return <RenderStudio onNavigate={handleNavigate} onCreateProject={() => setShowCreateModal(true)} goDashboard={() => setActiveSection('dashboard')} />;
       case 'tools':
         return <CreatorTools onNavigate={handleNavigate} onCreateProject={() => setShowCreateModal(true)} goDashboard={() => setActiveSection('dashboard')} />;
       default:

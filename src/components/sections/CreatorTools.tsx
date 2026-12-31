@@ -242,7 +242,7 @@ export function CreatorTools({ onCreateProject, goDashboard }: Props) {
           ))}
         </div>
         <button className={btn} onClick={exportBundle}><Package size={12} /> Download Episode {episodeNumber} bundle (.zip)</button>
-        <p className="text-[11px] text-white/40">Bundle: shot list, image/animation prompts, script, estimated-timing SRT + preset, cover/caption draft, scene images and rendered audio lines in the project. Assembly stays external; the studio does not generate video.</p>
+        <p className="text-[11px] text-white/40">Bundle: shot list, image/animation prompts, script, estimated-timing SRT + preset, cover/caption draft, scene images and rendered audio lines in the project. Assemble the final video in Render Studio (free, in-browser).</p>
       </section>
 
       {/* Voice library + series memory */}
