@@ -504,8 +504,14 @@ export function readableProfile(value: unknown): string {
   }
   if (value && typeof value === 'object') {
     return Object.entries(value as Record<string, unknown>)
-      .filter(([, v]) => v !== null && v !== undefined && String(v).trim())
-      .map(([k, v]) => `${k.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase())}: ${Array.isArray(v) ? v.join(', ') : readableProfile(v)}`)
+      .map(([k, v]) => [k, readableProfile(v)] as const)
+      .filter(([, v]) => v.trim())
+      .map(([k, v]) => {
+        const label = k.replace(/([A-Z])/g, ' $1').replace(/^./, (c) => c.toUpperCase());
+        // Nested objects/arrays render as indented lines under their label,
+        // never via String()/join() which produced '[object Object]'.
+        return v.includes('\n') ? `${label}:\n${v.split('\n').map((l) => `  ${l}`).join('\n')}` : `${label}: ${v}`;
+      })
       .join('\n');
   }
   return value == null ? '' : String(value);

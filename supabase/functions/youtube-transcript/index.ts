@@ -23,6 +23,7 @@ const corsHeaders = {
   "Access-Control-Allow-Headers": "Content-Type, Authorization, X-Client-Info, Apikey",
 };
 
+export const FUNCTION_VERSION = "transcript-v2-fetchtranscript-supadata";
 const FETCHTRANSCRIPT_BASE = "https://api.fetchtranscript.com/v1";
 const SUPADATA_BASE = "https://api.supadata.ai/v1";
 const PASTE_HINT = "Switch to Paste Transcript and paste the transcript instead — nothing was invented from the video.";
@@ -35,7 +36,7 @@ interface ProviderResult {
 }
 
 function jsonRes(payload: Record<string, unknown>, status = 200): Response {
-  return new Response(JSON.stringify(payload), {
+  return new Response(JSON.stringify({ functionVersion: FUNCTION_VERSION, ...payload }), {
     status,
     headers: { ...corsHeaders, "Content-Type": "application/json" },
   });
