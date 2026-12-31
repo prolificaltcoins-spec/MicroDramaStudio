@@ -9,7 +9,8 @@ export type SectionId =
   | 'image'
   | 'animation'
   | 'audio'
-  | 'gallery';
+  | 'gallery'
+  | 'tools';
 
 export type ReferenceStyle = 'recap' | 'dialogue';
 export type ProductionMode = 'faithful' | 'original';
@@ -267,3 +268,32 @@ export interface ProductionStage {
   label: string;
   status: 'pending' | 'in-progress' | 'completed';
 }
+
+// ---------- Creator Tools (approved additive features) ----------
+export interface ShotRow {
+  sceneId: string; episodeNumber: number; sceneNumber: number; title: string;
+  durationSeconds: number; action: string; camera: string; location: string;
+  characters: string[]; wardrobe: string; dialogueLines: number; hasImage: boolean; hasAnimationPrompt: boolean;
+}
+export interface HookCandidate { id: string; text: string; angle: string; score: number; reasons: string[]; }
+export type CaptionPresetId = 'bold-center' | 'karaoke-bottom' | 'minimal-safe' | 'recap-narrator';
+export interface VoiceCastEntry {
+  id: string; characterName: string; voice: string; gender: VoiceGender; age: VoiceAge;
+  emotion: VoiceEmotion; speed: number; voiceStyle: string; savedAt: string;
+}
+export interface SeriesMemory {
+  characters: { name: string; role: string; relationships: string }[];
+  timeline: { episode: number; title: string; synopsis: string }[];
+  locations: string[]; updatedAt: string;
+}
+export interface CoverDraft { episodeNumber: number; coverText: string; caption: string; hashtags: string[]; }
+export interface CreatorToolsState {
+  hookCandidates: HookCandidate[];
+  selectedHook?: string;
+  captionPreset: CaptionPresetId;
+  coverDrafts: CoverDraft[];
+  seriesMemory: SeriesMemory | null;
+}
+export const EMPTY_CREATOR_TOOLS: CreatorToolsState = {
+  hookCandidates: [], captionPreset: 'bold-center', coverDrafts: [], seriesMemory: null,
+};

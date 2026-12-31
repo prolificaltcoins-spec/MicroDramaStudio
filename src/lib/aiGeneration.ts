@@ -1210,3 +1210,78 @@ export async function aiGenerateAudio(
     return { audioData: '', mimeType: '', error: e instanceof Error ? e.message : String(e) };
   }
 }
+
+// ---------- Creator Tools: hook tester + single-scene regeneration ----------
+export async function aiGenerateHooks(
+  project: ProjectConfig, story: GeneratedStory | null, state: ProviderChains | null,
+): Promise<AIResult<{ text: string; angle: string }[]>> {
+  try {
+    const batch = await runJsonGeneration<{ text: string; angle: string }[]>({
+      state: requireTextProvider(state),
+      prompt: [
+        `Generate EXACTLY 5 different opening hooks for "${project.title}" (${project.format} micro-drama).`,
+        `Premise: ${project.premise || story?.logline || '(none)'}`,
+        story ? `Story hook/logline: ${story.hook} / ${story.logline}` : '',
+        `Each hook must work in the first 3 seconds, muted or spoken: a conflict, surprise or unanswered question with concrete stakes. Prefer a line of dialogue confrontation. 4-16 words each. Five different angles: humiliation-reversal, secret-reveal, impossible-choice, betrayal, countdown/deadline.`,
+        `Return a JSON array of 5 objects: {"text": string, "angle": string}.`,
+      ].filter(Boolean).join('\n'),
+      system: 'You are a micro-drama hook specialist. Specific beats generic. No clickbait that the story cannot pay off. Output only valid JSON.',
+      label: 'hook candidates',
+      validate: (v) => {
+        const hooks = modelArray(v, 'hook').map((h) => ({ text: textValue(h.text).trim(), angle: textValue(h.angle, 'hook') })).filter((h) => h.text);
+        if (hooks.length < 5) throw new Error(`The AI returned ${hooks.length} of 5 hooks. Please retry.`);
+        return hooks.slice(0, 5);
+      },
+    });
+    return { data: batch.data, usedAI: true, providerId: batch.providerId, model: batch.model };
+  } catch (e) {
+    return { data: [], usedAI: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
+
+/** Regenerates ONE scene in place — never touches other scenes. */
+export async function aiGenerateSingleScene(
+  project: ProjectConfig, story: GeneratedStory, characters: Character[], locations: Location[],
+  episode: Episode | null, current: Scene, neighbours: Scene[], state: ProviderChains | null,
+  reference: ReferenceState | null = null,
+): Promise<AIResult<Scene>> {
+  try {
+    const batch = await runJsonGeneration<Scene>({
+      state: requireTextProvider(state),
+      prompt: [
+        `Regenerate ONLY Episode ${current.episodeNumber} Scene ${current.sceneNumber} of "${project.title}".`,
+        episode ? `Episode: "${episode.title}" — ${episode.synopsis}` : '',
+        `Current scene (replace with a stronger version, same story function): "${current.title}" — ${current.action}`,
+        neighbours.length ? `Neighbouring scenes (continuity is binding):\n${neighbours.map((n) => `SC${n.sceneNumber} "${n.title}": ${n.action}`).join('\n')}` : '',
+        `One clear action that changes the situation. No filler, no repeated argument. End on a turn.`,
+        `Characters:\n${characters.map((c) => `${c.id}: ${c.name} (${c.role})`).join('\n')}`,
+        `Locations:\n${locations.map((l) => `${l.id}: ${l.name}`).join('\n')}`,
+        `Return ONE JSON object: {title, purpose, locationId, characterIds, action, mood, visualDescription, cameraAngle, duration}. Use the actual IDs above.`,
+      ].filter(Boolean).join('\n\n'),
+      system: sceneSystemPrompt(project, story, characters, locations, reference),
+      label: 'single scene',
+      validate: (v) => {
+        const sc = objectValue(Array.isArray(v) ? v[0] : v);
+        const title = textValue(sc.title).trim(); const action = textValue(sc.action).trim();
+        if (!title || !action) throw new Error('The AI returned an incomplete scene. Please retry.');
+        const validLoc = new Set(locations.map((l) => l.id));
+        const validChar = new Set(characters.map((c) => c.id));
+        return {
+          ...current, title, action,
+          purpose: textValue(sc.purpose, current.purpose),
+          locationId: validLoc.has(textValue(sc.locationId)) ? textValue(sc.locationId) : current.locationId,
+          characterIds: textList(sc.characterIds).filter((id) => validChar.has(id)).length
+            ? textList(sc.characterIds).filter((id) => validChar.has(id)) : current.characterIds,
+          mood: textValue(sc.mood, current.mood),
+          visualDescription: textValue(sc.visualDescription, current.visualDescription),
+          cameraAngle: textValue(sc.cameraAngle, current.cameraAngle),
+          duration: textValue(sc.duration, current.duration),
+          imageSlot: undefined,
+        };
+      },
+    });
+    return { data: batch.data, usedAI: true, providerId: batch.providerId, model: batch.model };
+  } catch (e) {
+    return { data: current, usedAI: false, error: e instanceof Error ? e.message : String(e) };
+  }
+}
